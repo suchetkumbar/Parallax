@@ -1,0 +1,132 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String    @id @default(cuid())
+  email             String    @unique
+  password          String
+  username          String?   @unique
+  avatar            String?
+  personalityProfile Json?    // Stores AI-generated personality traits
+  onboardingComplete Boolean  @default(false)
+  explorerScore     Int       @default(0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  timelines         Timeline[]
+  posts             Post[]
+  comments          Comment[]
+  reactions         Reaction[]
+  paradoxes         Paradox[]
+  
+  @@map("users")
+}
+
+model Timeline {
+  id                String    @id @default(cuid())
+  userId            String
+  parentTimelineId String?
+  splitPointPostId String?
+  name              String?
+  colorCode         String    @default("#00F5FF")
+  probabilityScore  Float     @default(100.0)
+  vitalityScore     Float     @default(1.0)
+  isArchived        Boolean   @default(false)
+  metadata          Json?     // Stores AI simulation results
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parentTimeline    Timeline? @relation("TimelineSelfRelation", fields: [parentTimelineId], references: [id])
+  childTimelines    Timeline[] @relation("TimelineSelfRelation")
+  posts             Post[]
+  edges             TimelineEdge[] @relation("FromTimeline")
+  toEdges           TimelineEdge[] @relation("ToTimeline")
+  
+  @@map("timelines")
+}
+
+model Post {
+  id                String    @id @default(cuid())
+  timelineId        String
+  userId            String
+  content           String
+  isDecisionPoint   Boolean   @default(false)
+  decisionOptions   Json?     // Array of decision options
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  timeline          Timeline  @relation(fields: [timelineId], references: [id], onDelete: Cascade)
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comments          Comment[]
+  reactions         Reaction[]
+  
+  @@map("posts")
+}
+
+model Comment {
+  id                String    @id @default(cuid())
+  postId            String
+  userId            String
+  content           String
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  post              Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("comments")
+}
+
+model Reaction {
+  id                String    @id @default(cuid())
+  postId            String
+  userId            String
+  type              String    // "like", "fork", "wow", etc.
+  createdAt         DateTime  @default(now())
+
+  post              Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([postId, userId, type])
+  @@map("reactions")
+}
+
+model TimelineEdge {
+  id                String    @id @default(cuid())
+  fromTimelineId    String
+  toTimelineId      String
+  relationshipType  String    // "split", "merge", "fork"
+  createdAt         DateTime  @default(now())
+
+  fromTimeline      Timeline  @relation("FromTimeline", fields: [fromTimelineId], references: [id], onDelete: Cascade)
+  toTimeline        Timeline  @relation("ToTimeline", fields: [toTimelineId], references: [id], onDelete: Cascade)
+  
+  @@map("timeline_edges")
+}
+
+model Paradox {
+  id                String    @id @default(cuid())
+  userId            String
+  type              String    // "relationship", "location", "career", etc.
+  severity          String    // "minor", "major", "critical"
+  description       String
+  timelineIds       String[]  // Array of conflicting timeline IDs
+  resolutionOptions Json?     // AI-generated resolution options
+  isResolved        Boolean   @default(false)
+  resolvedAt        DateTime?
+  createdAt         DateTime  @default(now())
+
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("paradoxes")
+}
