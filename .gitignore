@@ -24,6 +24,7 @@ dist-ssr
 *.sw?
 Status.md
 Memory.md
+NonNegotiable.md
 .env
 .env.local
 .env.*.local
