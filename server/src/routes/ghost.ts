@@ -2,7 +2,7 @@ import express from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { authenticate, AuthRequest } from '../middleware/auth.js';
-import { anthropic } from '../lib/anthropic.js';
+import { openai } from '../lib/openai.js';
 
 const router = express.Router();
 
@@ -89,15 +89,13 @@ router.post('/chat', authenticate, async (req: AuthRequest, res) => {
     const prompt = buildAlternateSelfPrompt(timeline, conversationHistory, message);
 
     // Generate response
-    const response = await anthropic.messages.create({
-      model: 'claude-sonnet-4-20250514',
+    const response = await openai.chat.completions.create({
+      model: 'gpt-4o',
       max_tokens: 1000,
-      messages: [
-        { role: 'user', content: prompt },
-      ],
+      messages: [{ role: 'user', content: prompt }],
     });
 
-    const content = response.content[0].type === 'text' ? response.content[0].text : '';
+    const content = response.choices[0]?.message?.content ?? '';
 
     res.json({
       message: content,

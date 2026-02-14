@@ -6,7 +6,7 @@ Parallax is a revolutionary social network where every decision creates a new ti
 
 - **Timeline Visualization**: View your timelines as subway maps, 3D constellations, or probability trees
 - **Decision Points**: Create decision points that split into multiple timelines
-- **AI-Powered Simulation**: Uses Claude AI to simulate realistic outcomes for each choice
+- **AI-Powered Simulation**: Uses OpenAI (ChatGPT) to simulate realistic outcomes for each choice
 - **Ghost Mode**: Chat with alternate versions of yourself from different timelines
 - **Paradox Detection**: Automatically detects conflicts between timelines
 - **Timeline Merging**: Combine multiple timelines into a unified reality
@@ -29,7 +29,7 @@ Parallax is a revolutionary social network where every decision creates a new ti
 - TypeScript
 - Prisma ORM with PostgreSQL
 - Socket.IO for WebSockets
-- Anthropic Claude API for AI simulations
+- OpenAI API (ChatGPT) for AI simulations
 - JWT for authentication
 - bcryptjs for password hashing
 
@@ -38,7 +38,7 @@ Parallax is a revolutionary social network where every decision creates a new ti
 ### Prerequisites
 - Node.js 18+ and npm
 - PostgreSQL database
-- Anthropic API key (for AI features)
+- OpenAI API key (for AI features)
 
 ### Installation
 

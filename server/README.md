@@ -14,7 +14,7 @@ Copy `.env` from the root directory or create one with:
 ```
 DATABASE_URL="postgresql://user:password@localhost:5432/parallax?schema=public"
 JWT_SECRET="your-secret-key"
-ANTHROPIC_API_KEY="your-anthropic-key"
+OPENAI_API_KEY="your-openai-key"
 PORT=3001
 ```
 

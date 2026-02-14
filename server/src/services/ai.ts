@@ -1,4 +1,4 @@
-import { anthropic } from '../lib/anthropic.js';
+import { openai } from '../lib/openai.js';
 
 export interface UserContext {
   personality: any;
@@ -56,13 +56,13 @@ Respond with JSON ONLY:
 }`;
 
   try {
-    const response = await anthropic.messages.create({
-      model: 'claude-sonnet-4-20250514',
+    const response = await openai.chat.completions.create({
+      model: 'gpt-4o',
       max_tokens: 4000,
       messages: [{ role: 'user', content: prompt }],
     });
 
-    const content = response.content[0].type === 'text' ? response.content[0].text : '';
+    const content = response.choices[0]?.message?.content ?? '';
     const jsonMatch = content.match(/\{[\s\S]*\}/);
 
     if (!jsonMatch) {
