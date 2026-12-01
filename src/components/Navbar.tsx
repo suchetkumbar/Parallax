@@ -1,5 +1,5 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useUserStore } from "@/stores/userStore";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -7,7 +7,20 @@ import { cn } from "@/lib/utils";
 export default function Navbar() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { user, logout } = useUserStore();
+  const { user, token, logout } = useUserStore();
+
+  const { data: paradoxes } = useQuery({
+    queryKey: ["paradoxes"],
+    queryFn: () => api.get<{ id: string }[]>("/paradox/list"),
+    enabled: !!token,
+  });
+  const openParadoxes = paradoxes?.length ?? 0;
+
+  const linkClass = ({ isActive }: { isActive: boolean }) =>
+    cn(
+      "border-b-[3px] px-3.5 py-3 text-[15px] no-underline",
+      isActive ? "border-ink font-bold" : "border-transparent hover:border-rule"
+    );
 
   const handleLogout = () => {
     logout();
@@ -26,16 +39,14 @@ export default function Navbar() {
         </Link>
 
         <nav aria-label="Main" className="flex flex-wrap items-center gap-1">
-          <NavLink
-            to="/timeline"
-            className={({ isActive }) =>
-              cn(
-                "border-b-[3px] px-3.5 py-3 text-[15px] no-underline",
-                isActive ? "border-ink font-bold" : "border-transparent hover:border-rule"
-              )
-            }
-          >
+          <NavLink to="/timeline" className={linkClass}>
             Timelines
+          </NavLink>
+          <NavLink to="/ghost" className={linkClass}>
+            Alternate selves
+          </NavLink>
+          <NavLink to="/paradoxes" className={linkClass}>
+            Paradoxes{openParadoxes > 0 && <span className="tabular-nums"> ({openParadoxes})</span>}
           </NavLink>
         </nav>
 

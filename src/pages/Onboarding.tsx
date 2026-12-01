@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { useUserStore } from '@/stores/userStore';
+import { useTimelineStore } from '@/stores/timelineStore';
 import { toast } from 'sonner';
 import Plates from '@/components/Plates';
 import { formatProbability } from '@/lib/inks';
@@ -25,6 +26,7 @@ interface OnboardingTimeline {
 export default function Onboarding() {
   const navigate = useNavigate();
   const { user, setUser } = useUserStore();
+  const setActiveTimeline = useTimelineStore((s) => s.setActiveTimeline);
   const [step, setStep] = useState<Step>('intro');
   const [choice, setChoice] = useState<Choice | null>(null);
   const [alpha, setAlpha] = useState<OnboardingTimeline | null>(null);
@@ -53,6 +55,7 @@ export default function Onboarding() {
     try {
       await api.patch('/user/onboarding', { chosenTimelineId: timelineId });
       if (user) setUser({ ...user, onboardingComplete: true });
+      setActiveTimeline(timelineId);
       navigate('/timeline');
     } catch (error) {
       toast.error((error instanceof Error && error.message) || 'Could not finish onboarding. Try again.');

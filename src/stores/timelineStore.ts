@@ -60,7 +60,7 @@ export interface Reaction {
   createdAt: string;
 }
 
-export type ViewMode = 'subway' | 'constellation' | 'tree';
+export type ViewMode = 'feed' | 'subway';
 
 interface TimelineStore {
   // State
@@ -94,7 +94,7 @@ export const useTimelineStore = create<TimelineStore>((set) => ({
   timelines: [],
   activeTimelineId: null,
   posts: [],
-  viewMode: 'subway',
+  viewMode: 'feed',
   selectedPost: null,
   zoomLevel: 1,
   panPosition: { x: 0, y: 0 },

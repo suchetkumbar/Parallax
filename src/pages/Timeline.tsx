@@ -2,20 +2,24 @@ import { useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { useTimelineStore, type Timeline, type ViewMode } from '@/stores/timelineStore';
+import { useTimelineStore, type Post, type Timeline, type ViewMode } from '@/stores/timelineStore';
 import { useUserStore } from '@/stores/userStore';
 import SubwayTimeline from '@/components/SubwayTimeline';
 import Navbar from '@/components/Navbar';
 import Plates from '@/components/Plates';
 import PostCard from '@/components/PostCard';
+import Composer from '@/components/Composer';
 import { divergenceOffset, formatProbability, inkFor } from '@/lib/inks';
 import { cn } from '@/lib/utils';
 
 const VIEW_MODES: { mode: ViewMode; label: string }[] = [
+  { mode: 'feed', label: 'Feed' },
   { mode: 'subway', label: 'Map' },
-  { mode: 'constellation', label: 'Constellation' },
-  { mode: 'tree', label: 'Tree' },
 ];
+
+interface ParadoxSummary {
+  id: string;
+}
 
 interface RailItem {
   timeline: Timeline;
@@ -49,6 +53,7 @@ export default function TimelinePage() {
 
   useEffect(() => {
     if (!token || !user) navigate('/login');
+    else if (!user.onboardingComplete) navigate('/onboarding');
   }, [token, user, navigate]);
 
   const { data, isLoading, isError, refetch } = useQuery({
@@ -65,8 +70,31 @@ export default function TimelinePage() {
     }
   }, [data, activeTimelineId, setTimelines, setActiveTimeline]);
 
+  const { data: posts, isLoading: postsLoading } = useQuery({
+    queryKey: ['posts', activeTimelineId],
+    queryFn: () => api.get<Post[]>(`/posts?timeline_id=${encodeURIComponent(activeTimelineId!)}`),
+    enabled: !!token && !!activeTimelineId,
+  });
+
+  const { data: paradoxes } = useQuery({
+    queryKey: ['paradoxes'],
+    queryFn: () => api.get<ParadoxSummary[]>('/paradox/list'),
+    enabled: !!token,
+  });
+
   const rail = useMemo(() => toRail(timelines), [timelines]);
+  const childrenBySplitPost = useMemo(() => {
+    const map = new Map<string, Timeline[]>();
+    for (const t of timelines) {
+      if (t.splitPointPostId) map.set(t.splitPointPostId, [...(map.get(t.splitPointPostId) ?? []), t]);
+    }
+    return map;
+  }, [timelines]);
   const active = timelines.find((t) => t.id === activeTimelineId) ?? null;
+  const openTimeline = (id: string) => {
+    setActiveTimeline(id);
+    setViewMode('feed');
+  };
   const parent = active?.parentTimelineId ? timelines.find((t) => t.id === active.parentTimelineId) : null;
 
   return (
@@ -154,26 +182,65 @@ export default function TimelinePage() {
               ))}
             </div>
 
-            {viewMode === 'subway' && <SubwayTimeline />}
-            {viewMode !== 'subway' && (
-              <p className="rounded-[3px] border-[1.5px] border-dashed border-rule px-6 py-10 font-serif text-lg text-graphite">
-                The {viewMode} view isn't built yet. Use Map, or pick a timeline from the list.
-              </p>
+            {viewMode === 'subway' ? (
+              <SubwayTimeline timelines={timelines} activeTimelineId={activeTimelineId} onSelect={openTimeline} />
+            ) : (
+              <>
+                {active && <Composer timelineId={active.id} />}
+                <section aria-labelledby="posts-title" className="flex flex-col gap-4">
+                  <h2 id="posts-title" className="text-[15px] font-bold text-graphite">
+                    Posts
+                  </h2>
+                  {postsLoading ? (
+                    <p role="status" className="font-serif text-lg text-graphite">Loading posts…</p>
+                  ) : posts && posts.length > 0 ? (
+                    posts.map((post, i) => (
+                      <PostCard
+                        key={post.id}
+                        post={post}
+                        ink={inkFor(active?.colorCode)}
+                        selected={i === 0}
+                        splitInto={childrenBySplitPost.get(post.id)}
+                        onOpenTimeline={openTimeline}
+                      />
+                    ))
+                  ) : (
+                    <p className="font-serif text-lg text-graphite">
+                      Nothing posted on this timeline yet. Write what happened, or post a decision to split it.
+                    </p>
+                  )}
+                </section>
+              </>
             )}
-
-            <section aria-labelledby="posts-title" className="flex flex-col gap-4">
-              <h2 id="posts-title" className="text-[15px] font-bold text-graphite">
-                Latest posts
-              </h2>
-              {active?.posts && active.posts.length > 0 ? (
-                active.posts.map((post, i) => (
-                  <PostCard key={post.id} post={post} ink={inkFor(active.colorCode)} selected={i === 0} />
-                ))
-              ) : (
-                <p className="font-serif text-lg text-graphite">Nothing posted on this timeline yet.</p>
-              )}
-            </section>
           </main>
+
+          <aside className="flex max-w-[320px] flex-[1_1_280px] flex-col gap-5">
+            {active && parent && (
+              <section className="flex flex-col gap-3 rounded-[3px] border-t-4 border-plate-cyan bg-print p-5">
+                <h2 className="text-[17px] font-bold">The you in this timeline</h2>
+                <p className="font-serif text-base italic leading-[1.6]">
+                  Ask what {active.name || 'this timeline'} has been like from the inside.
+                </p>
+                <Link
+                  to={`/ghost?timeline=${encodeURIComponent(active.id)}`}
+                  className="inline-flex min-h-11 items-center self-start rounded-[3px] border-[1.5px] border-ink px-4 text-[15px] font-semibold no-underline hover:bg-accent"
+                >
+                  Talk to them
+                </Link>
+              </section>
+            )}
+            {paradoxes && paradoxes.length > 0 && (
+              <section className="flex flex-col gap-2.5 rounded-[3px] border-[1.5px] border-ink p-5">
+                <h2 className="text-[17px] font-bold">
+                  {paradoxes.length === 1 ? 'Paradox found' : `${paradoxes.length} paradoxes found`}
+                </h2>
+                <p className="text-[15px] leading-[1.5]">Some of your timelines contradict each other.</p>
+                <Link to="/paradoxes" className="inline-flex min-h-11 items-center text-[15px] font-semibold">
+                  Review paradoxes
+                </Link>
+              </section>
+            )}
+          </aside>
         </div>
       )}
     </div>

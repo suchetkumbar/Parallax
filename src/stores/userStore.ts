@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { ViewMode } from './timelineStore';
 
 export interface User {
   id: string;
@@ -13,7 +14,7 @@ export interface User {
 }
 
 export interface UserPreferences {
-  defaultViewMode: 'subway' | 'constellation' | 'tree';
+  defaultViewMode: ViewMode;
   autoSplitDecisions: boolean;
   notificationSettings: {
     paradoxAlerts: boolean;
@@ -45,7 +46,7 @@ interface UserStore {
 }
 
 const defaultPreferences: UserPreferences = {
-  defaultViewMode: 'subway',
+  defaultViewMode: 'feed',
   autoSplitDecisions: false,
   notificationSettings: {
     paradoxAlerts: true,

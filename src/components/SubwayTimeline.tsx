@@ -1,74 +1,84 @@
-import { INKS } from "@/lib/inks";
+import type { KeyboardEvent } from "react";
+import type { Timeline } from "@/stores/timelineStore";
+import { INKS, formatProbability, inkFor } from "@/lib/inks";
 
-interface TimelineNode {
-  id: string;
+interface SubwayTimelineProps {
+  timelines: Timeline[];
+  activeTimelineId: string | null;
+  onSelect: (id: string) => void;
+}
+
+interface PlacedNode {
+  timeline: Timeline;
   x: number;
   y: number;
-  color: string;
-  label: string;
-  isDecision?: boolean;
-  isMerge?: boolean;
+  parentId: string | null;
 }
 
-interface TimelineBranch {
-  from: string;
-  to: string;
-  color: string;
+const COL = 220;
+const ROW = 76;
+const PAD_X = 40;
+const PAD_Y = 44;
+
+/** Lay timelines out as a tree: depth runs left to right, each leaf gets its own row. */
+function layout(timelines: Timeline[]): PlacedNode[] {
+  const ids = new Set(timelines.map((t) => t.id));
+  const children = new Map<string | null, Timeline[]>();
+  for (const t of timelines) {
+    const parent = t.parentTimelineId && ids.has(t.parentTimelineId) ? t.parentTimelineId : null;
+    children.set(parent, [...(children.get(parent) ?? []), t]);
+  }
+  const byAge = (a: Timeline, b: Timeline) => a.createdAt.localeCompare(b.createdAt);
+
+  const placed: PlacedNode[] = [];
+  let nextRow = 0;
+  const place = (t: Timeline, depth: number, parentId: string | null): number => {
+    const kids = (children.get(t.id) ?? []).sort(byAge);
+    let row: number;
+    if (kids.length === 0) {
+      row = nextRow++;
+    } else {
+      const rows = kids.map((k) => place(k, depth + 1, t.id));
+      row = rows[0]; // a parent continues straight into its first branch, like a subway line
+    }
+    placed.push({ timeline: t, x: PAD_X + depth * COL, y: PAD_Y + row * ROW, parentId });
+    return row;
+  };
+  for (const root of (children.get(null) ?? []).sort(byAge)) place(root, 0, null);
+  return placed;
 }
 
-// Example map. It is replaced by the user's real timelines in the data-wiring milestone.
-const NODES: TimelineNode[] = [
-  { id: "1", x: 80, y: 200, color: INKS.ink, label: "Born" },
-  { id: "2", x: 200, y: 200, color: INKS.ink, label: "College" },
-  { id: "3", x: 340, y: 200, color: INKS.ink, label: "First job", isDecision: true },
-  { id: "4a", x: 480, y: 120, color: INKS.red, label: "Startup" },
-  { id: "4b", x: 480, y: 280, color: INKS.cyan, label: "Corporate" },
-  { id: "5a", x: 620, y: 80, color: INKS.red, label: "IPO", isDecision: true },
-  { id: "5b", x: 620, y: 280, color: INKS.cyan, label: "Promoted" },
-  { id: "6a1", x: 760, y: 40, color: INKS.ochre, label: "Retire early" },
-  { id: "6a2", x: 760, y: 140, color: INKS.violet, label: "New venture" },
-  { id: "6b", x: 760, y: 280, color: INKS.cyan, label: "Burnout" },
-  { id: "7", x: 900, y: 200, color: INKS.ink, label: "Now", isMerge: true },
-];
+export default function SubwayTimeline({ timelines, activeTimelineId, onSelect }: SubwayTimelineProps) {
+  const nodes = layout(timelines);
+  const byId = new Map(nodes.map((n) => [n.timeline.id, n]));
+  const width = Math.max(...nodes.map((n) => n.x), 0) + COL + PAD_X;
+  const height = Math.max(...nodes.map((n) => n.y), 0) + PAD_Y + 20;
 
-const BRANCHES: TimelineBranch[] = [
-  { from: "1", to: "2", color: INKS.ink },
-  { from: "2", to: "3", color: INKS.ink },
-  { from: "3", to: "4a", color: INKS.red },
-  { from: "3", to: "4b", color: INKS.cyan },
-  { from: "4a", to: "5a", color: INKS.red },
-  { from: "4b", to: "5b", color: INKS.cyan },
-  { from: "5a", to: "6a1", color: INKS.ochre },
-  { from: "5a", to: "6a2", color: INKS.violet },
-  { from: "5b", to: "6b", color: INKS.cyan },
-  { from: "6a1", to: "7", color: INKS.ochre },
-  { from: "6a2", to: "7", color: INKS.violet },
-  { from: "6b", to: "7", color: INKS.cyan },
-];
+  const onKey = (e: KeyboardEvent, id: string) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onSelect(id);
+    }
+  };
 
-function getNode(id: string) {
-  return NODES.find((n) => n.id === id)!;
-}
-
-export default function SubwayTimeline() {
   return (
-    <figure className="m-0 overflow-x-auto rounded-[3px] bg-print px-2 py-6">
+    <figure className="m-0 overflow-x-auto rounded-[3px] bg-print px-2 py-4">
       <svg
-        viewBox="0 0 1000 340"
-        className="h-auto w-full min-w-[700px]"
-        role="img"
-        aria-label="Map of timelines branching at each decision"
+        viewBox={`0 0 ${width} ${height}`}
+        width={width}
+        height={height}
+        className="max-w-none"
+        aria-label="Map of your timelines"
       >
-        {BRANCHES.map((b) => {
-          const from = getNode(b.from);
-          const to = getNode(b.to);
-          const midX = (from.x + to.x) / 2;
-          const d = `M${from.x},${from.y} C${midX},${from.y} ${midX},${to.y} ${to.x},${to.y}`;
+        {nodes.map((n) => {
+          const parent = n.parentId ? byId.get(n.parentId) : null;
+          if (!parent) return null;
+          const midX = (parent.x + n.x) / 2;
           return (
             <path
-              key={`${b.from}-${b.to}`}
-              d={d}
-              stroke={b.color}
+              key={`edge-${n.timeline.id}`}
+              d={`M${parent.x},${parent.y} C${midX},${parent.y} ${midX},${n.y} ${n.x},${n.y}`}
+              stroke={inkFor(n.timeline.colorCode)}
               strokeWidth={4}
               fill="none"
               style={{ mixBlendMode: "multiply" }}
@@ -76,29 +86,41 @@ export default function SubwayTimeline() {
           );
         })}
 
-        {NODES.map((node) => (
-          <g key={node.id}>
-            {node.isDecision || node.isMerge ? (
-              <circle cx={node.x} cy={node.y} r={9} fill="#F6F7F3" stroke={node.color} strokeWidth={3} />
-            ) : (
-              <circle cx={node.x} cy={node.y} r={6} fill={node.color} />
-            )}
-            <text
-              x={node.x}
-              y={node.y + (node.y < 200 ? -18 : 28)}
-              textAnchor="middle"
-              fill={INKS.ink}
-              fontSize="13"
-              fontFamily="Archivo, sans-serif"
-              fontWeight={node.isDecision ? 700 : 500}
+        {nodes.map((n) => {
+          const active = n.timeline.id === activeTimelineId;
+          const ink = inkFor(n.timeline.colorCode);
+          const name = n.timeline.name || (n.parentId ? "Untitled timeline" : "Prime");
+          return (
+            <g
+              key={n.timeline.id}
+              role="button"
+              tabIndex={0}
+              aria-pressed={active}
+              aria-label={`${name}, ${formatProbability(n.timeline.probabilityScore)} likely`}
+              onClick={() => onSelect(n.timeline.id)}
+              onKeyDown={(e) => onKey(e, n.timeline.id)}
+              className="cursor-pointer outline-none [&:focus-visible>circle]:stroke-[hsl(var(--plate-cyan))]"
             >
-              {node.label}
-            </text>
-          </g>
-        ))}
+              <circle
+                cx={n.x}
+                cy={n.y}
+                r={active ? 11 : 8}
+                fill={active ? ink : "#F6F7F3"}
+                stroke={ink === INKS.ink ? INKS.ink : ink}
+                strokeWidth={3}
+              />
+              <text x={n.x + 18} y={n.y - 4} fill={INKS.ink} fontSize="14" fontFamily="Archivo, sans-serif" fontWeight={active ? 700 : 500}>
+                {name.length > 22 ? `${name.slice(0, 21)}…` : name}
+              </text>
+              <text x={n.x + 18} y={n.y + 14} fill="#59605C" fontSize="12" fontFamily="Archivo, sans-serif">
+                {formatProbability(n.timeline.probabilityScore)} likely
+              </text>
+            </g>
+          );
+        })}
       </svg>
-      <figcaption className="px-4 pt-2 text-sm text-graphite">
-        Hollow stops are decisions. Example map: your own timelines will appear here.
+      <figcaption className="px-3 pt-2 text-sm text-graphite">
+        Each line is a timeline. Select a stop to open it.
       </figcaption>
     </figure>
   );

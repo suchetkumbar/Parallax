@@ -71,7 +71,7 @@ router.patch('/preferences', authenticate, async (req: AuthRequest, res) => {
     // For now, we'll store preferences in a JSON field
     // In production, you might want a separate Preferences model
     const preferencesSchema = z.object({
-      defaultViewMode: z.enum(['subway', 'constellation', 'tree']).optional(),
+      defaultViewMode: z.enum(['feed', 'subway', 'constellation', 'tree']).optional(),
       autoSplitDecisions: z.boolean().optional(),
       notificationSettings: z.object({
         paradoxAlerts: z.boolean().optional(),
