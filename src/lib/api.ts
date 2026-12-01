@@ -5,6 +5,14 @@ export interface ApiError {
   details?: unknown;
 }
 
+/** An error response from the API, with its HTTP status. */
+export class ApiRequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'ApiRequestError';
+  }
+}
+
 class ApiClient {
   private baseURL: string;
   private token: string | null = null;
@@ -51,7 +59,7 @@ class ApiClient {
         const error: ApiError = await response.json().catch(() => ({
           error: `HTTP ${response.status}`,
         }));
-        throw new Error(error.error || `HTTP ${response.status}`);
+        throw new ApiRequestError(error.error || `HTTP ${response.status}`, response.status);
       }
 
       return await response.json();

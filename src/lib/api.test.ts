@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "./api";
+import { api, ApiRequestError } from "./api";
 
 const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
@@ -44,5 +44,12 @@ describe("api client", () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "Timeline not found" }), { status: 404 }));
     await expect(api.get("/timeline/x")).rejects.toThrow("Timeline not found");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("tags HTTP errors with their status so callers can tell a 401 from an outage", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "Invalid or expired token" }), { status: 401 }));
+    const error = await api.get<never>("/user/profile").catch((e: unknown) => e as ApiRequestError);
+    expect(error).toBeInstanceOf(ApiRequestError);
+    expect(error.status).toBe(401);
   });
 });

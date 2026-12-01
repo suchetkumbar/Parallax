@@ -1,62 +1,72 @@
 import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { useUserStore, type User } from "@/stores/userStore";
-import { api } from "@/lib/api";
+import { api, ApiRequestError } from "@/lib/api";
 import { useLiveUpdates } from "@/lib/socket";
 import Index from "./pages/Index";
-import Signup from "./pages/Signup";
-import Login from "./pages/Login";
-import Onboarding from "./pages/Onboarding";
-import Timeline from "./pages/Timeline";
-import Ghost from "./pages/Ghost";
-import Paradoxes from "./pages/Paradoxes";
-import NotFound from "./pages/NotFound";
+
+// The landing page ships in the main bundle; every other page loads when first opened
+const Signup = lazy(() => import("./pages/Signup"));
+const Login = lazy(() => import("./pages/Login"));
+const Onboarding = lazy(() => import("./pages/Onboarding"));
+const Timeline = lazy(() => import("./pages/Timeline"));
+const Ghost = lazy(() => import("./pages/Ghost"));
+const Paradoxes = lazy(() => import("./pages/Paradoxes"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient();
 
 function AppContent() {
   const { token, setUser } = useUserStore();
+  // Set during render, not in an effect: pages' queries start in their own effects,
+  // which run before this component's, and must already carry the token.
+  api.setToken(token);
   useLiveUpdates(token);
 
   useEffect(() => {
-    if (token) {
-      api.setToken(token);
-      // Optionally fetch user profile
-      api.get<User>('/user/profile')
-        .then((user) => setUser(user))
-        .catch(() => {
-          // Token might be invalid, clear it
+    if (!token) return;
+    api
+      .get<User>("/user/profile")
+      .then((user) => setUser(user))
+      .catch((error) => {
+        // Only a rejected token logs you out; a server that's down or slow doesn't
+        if (error instanceof ApiRequestError && error.status === 401) {
           useUserStore.getState().logout();
-        });
-    }
+        }
+      });
   }, [token, setUser]);
 
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Index />} />
-        <Route path="/signup" element={<Signup />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/onboarding" element={<Onboarding />} />
-        <Route path="/timeline" element={<Timeline />} />
-        <Route path="/ghost" element={<Ghost />} />
-        <Route path="/paradoxes" element={<Paradoxes />} />
-        {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-        <Route path="*" element={<NotFound />} />
-      </Routes>
+      <Suspense
+        fallback={
+          <p role="status" className="min-h-screen bg-stock px-8 py-16 font-serif text-xl text-graphite">
+            Loading…
+          </p>
+        }
+      >
+        <Routes>
+          <Route path="/" element={<Index />} />
+          <Route path="/signup" element={<Signup />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/onboarding" element={<Onboarding />} />
+          <Route path="/timeline" element={<Timeline />} />
+          <Route path="/ghost" element={<Ghost />} />
+          <Route path="/paradoxes" element={<Paradoxes />} />
+          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <AppContent />
-    </TooltipProvider>
+    <Toaster />
+    <AppContent />
   </QueryClientProvider>
 );
 
