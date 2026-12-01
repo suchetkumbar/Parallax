@@ -1,4 +1,5 @@
 import express from 'express';
+import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { authenticate, AuthRequest } from '../middleware/auth.js';
 
@@ -24,7 +25,10 @@ router.get('/list', authenticate, async (req: AuthRequest, res) => {
 // Resolve paradox
 router.post('/resolve', authenticate, async (req: AuthRequest, res) => {
   try {
-    const { paradoxId, resolution } = req.body;
+    const { paradoxId, resolution } = z.object({
+      paradoxId: z.string(),
+      resolution: z.string().trim().min(1).max(500),
+    }).parse(req.body);
 
     const paradox = await prisma.paradox.findFirst({
       where: {
@@ -42,11 +46,15 @@ router.post('/resolve', authenticate, async (req: AuthRequest, res) => {
       data: {
         isResolved: true,
         resolvedAt: new Date(),
+        resolution,
       },
     });
 
     res.json(updated);
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ error: 'Invalid input', details: error.errors });
+    }
     res.status(500).json({ error: 'Failed to resolve paradox' });
   }
 });

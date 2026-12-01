@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
+import { verifyToken } from '../lib/jwt.js';
 
 export interface AuthRequest extends Request {
   userId?: string;
@@ -18,8 +18,7 @@ export const authenticate = async (
       return res.status(401).json({ error: 'Authentication required' });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as { userId: string };
-    req.userId = decoded.userId;
+    req.userId = verifyToken(token);
     next();
   } catch (error) {
     return res.status(401).json({ error: 'Invalid or expired token' });

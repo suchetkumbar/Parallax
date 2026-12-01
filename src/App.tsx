@@ -4,7 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { useEffect } from "react";
-import { useUserStore } from "@/stores/userStore";
+import { useUserStore, type User } from "@/stores/userStore";
 import { api } from "@/lib/api";
 import Index from "./pages/Index";
 import Signup from "./pages/Signup";
@@ -22,7 +22,7 @@ function AppContent() {
     if (token) {
       api.setToken(token);
       // Optionally fetch user profile
-      api.get('/user/profile')
+      api.get<User>('/user/profile')
         .then((user) => setUser(user))
         .catch(() => {
           // Token might be invalid, clear it

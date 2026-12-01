@@ -1,5 +1,6 @@
 import { Server, Socket } from 'socket.io';
-import jwt from 'jsonwebtoken';
+import { verifyToken } from '../lib/jwt.js';
+import { prisma } from '../lib/prisma.js';
 
 export function setupSocketIO(io: Server) {
   io.use((socket, next) => {
@@ -10,8 +11,7 @@ export function setupSocketIO(io: Server) {
     }
 
     try {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET!) as { userId: string };
-      (socket as any).userId = decoded.userId;
+      (socket as any).userId = verifyToken(token);
       next();
     } catch (error) {
       next(new Error('Authentication error'));
@@ -27,9 +27,20 @@ export function setupSocketIO(io: Server) {
     socket.join(`user:${userId}`);
 
     // Subscribe to timeline
-    socket.on('subscribe-timeline', (timelineId: string) => {
-      socket.join(`timeline:${timelineId}`);
-      console.log(`User ${userId} subscribed to timeline ${timelineId}`);
+    // Only the timeline's owner may receive its live updates
+    socket.on('subscribe-timeline', async (timelineId: unknown) => {
+      if (typeof timelineId !== 'string') return;
+      try {
+        const owned = await prisma.timeline.findFirst({
+          where: { id: timelineId, userId },
+          select: { id: true },
+        });
+        if (owned) {
+          socket.join(`timeline:${timelineId}`);
+        }
+      } catch (error) {
+        console.error('Subscribe timeline error:', error);
+      }
     });
 
     // Unsubscribe from timeline

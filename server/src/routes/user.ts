@@ -18,6 +18,7 @@ router.get('/profile', authenticate, async (req: AuthRequest, res) => {
         personalityProfile: true,
         onboardingComplete: true,
         explorerScore: true,
+        preferences: true,
         createdAt: true,
       },
     });
@@ -88,11 +89,28 @@ router.patch('/preferences', authenticate, async (req: AuthRequest, res) => {
       }).optional(),
     });
 
-    const preferences = preferencesSchema.parse(req.body);
+    const updates = preferencesSchema.parse(req.body);
 
-    // Store in user metadata or create a separate preferences table
-    // For now, we'll just return success
-    res.json({ message: 'Preferences updated', preferences });
+    const current = await prisma.user.findUnique({
+      where: { id: req.userId! },
+      select: { preferences: true },
+    });
+    const existing = (current?.preferences ?? {}) as Record<string, any>;
+
+    // Merge one level deep so partial nested updates don't wipe sibling settings
+    const merged: Record<string, any> = { ...existing };
+    for (const [key, value] of Object.entries(updates)) {
+      merged[key] = value && typeof value === 'object' && !Array.isArray(value)
+        ? { ...(existing[key] ?? {}), ...value }
+        : value;
+    }
+
+    await prisma.user.update({
+      where: { id: req.userId! },
+      data: { preferences: merged },
+    });
+
+    res.json({ message: 'Preferences updated', preferences: merged });
   } catch (error: any) {
     if (error instanceof z.ZodError) {
       return res.status(400).json({ error: 'Invalid input', details: error.errors });

@@ -22,41 +22,40 @@ class ApiClient {
     options: RequestInit = {}
   ): Promise<T> {
     const url = `${this.baseURL}${endpoint}`;
-    const headers: HeadersInit = {
+    const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      ...options.headers,
+      ...(options.headers as Record<string, string>),
     };
 
     if (this.token) {
       headers['Authorization'] = `Bearer ${this.token}`;
     }
 
-    let retries = 3;
-    while (retries > 0) {
+    // Only GETs are retried, and only on network failures: retrying a POST could
+    // duplicate a post or re-run expensive AI simulations, and retrying a 4xx/5xx
+    // just repeats the same error.
+    const method = (options.method || 'GET').toUpperCase();
+    const maxAttempts = method === 'GET' ? 3 : 1;
+
+    for (let attempt = 1; ; attempt++) {
+      let response: Response;
       try {
-        const response = await fetch(url, {
-          ...options,
-          headers,
-        });
-
-        if (!response.ok) {
-          const error: ApiError = await response.json().catch(() => ({
-            error: `HTTP ${response.status}`,
-          }));
-          throw new Error(error.error || `HTTP ${response.status}`);
-        }
-
-        return await response.json();
-      } catch (error: any) {
-        retries--;
-        if (retries === 0) {
-          throw error;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        response = await fetch(url, { ...options, headers });
+      } catch (networkError) {
+        if (attempt >= maxAttempts) throw networkError;
+        await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+        continue;
       }
-    }
 
-    throw new Error('Request failed after retries');
+      if (!response.ok) {
+        const error: ApiError = await response.json().catch(() => ({
+          error: `HTTP ${response.status}`,
+        }));
+        throw new Error(error.error || `HTTP ${response.status}`);
+      }
+
+      return await response.json();
+    }
   }
 
   get<T>(endpoint: string): Promise<T> {

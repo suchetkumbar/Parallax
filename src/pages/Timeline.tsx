@@ -7,7 +7,6 @@ import { useUserStore } from '@/stores/userStore';
 import { Button } from '@/components/ui/button';
 import { Map, Layers, GitBranch } from 'lucide-react';
 import SubwayTimeline from '@/components/SubwayTimeline';
-import TimelineFeed from '@/components/TimelineFeed';
 import Navbar from '@/components/Navbar';
 import ConstellationBg from '@/components/ConstellationBg';
 import { toast } from 'sonner';
@@ -105,7 +104,6 @@ export default function TimelinePage() {
 
         {/* Timeline Visualization */}
         {viewMode === 'subway' && <SubwayTimeline />}
-        {viewMode === 'feed' && <TimelineFeed />}
         {viewMode === 'constellation' && (
           <div className="text-center py-20">
             <p className="text-muted-foreground">Constellation view coming soon...</p>

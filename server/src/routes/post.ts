@@ -104,9 +104,9 @@ router.post('/create', authenticate, async (req: AuthRequest, res) => {
   try {
     const schema = z.object({
       timelineId: z.string(),
-      content: z.string().min(1),
+      content: z.string().trim().min(1).max(5000),
       isDecisionPoint: z.boolean().default(false),
-      decisionOptions: z.array(z.string()).optional(),
+      decisionOptions: z.array(z.string().trim().min(1).max(300)).min(2).max(6).optional(),
     });
 
     const data = schema.parse(req.body);
@@ -129,7 +129,7 @@ router.post('/create', authenticate, async (req: AuthRequest, res) => {
         userId: req.userId!,
         content: data.content,
         isDecisionPoint: data.isDecisionPoint,
-        decisionOptions: data.decisionOptions || null,
+        decisionOptions: data.decisionOptions ?? undefined,
       },
       include: {
         user: {
@@ -165,9 +165,9 @@ router.post('/create', authenticate, async (req: AuthRequest, res) => {
 router.patch('/:id', authenticate, async (req: AuthRequest, res) => {
   try {
     const schema = z.object({
-      content: z.string().min(1).optional(),
+      content: z.string().trim().min(1).max(5000).optional(),
       isDecisionPoint: z.boolean().optional(),
-      decisionOptions: z.array(z.string()).optional(),
+      decisionOptions: z.array(z.string().trim().min(1).max(300)).min(2).max(6).optional(),
     });
 
     const data = schema.parse(req.body);
@@ -230,6 +230,10 @@ router.post('/:id/react', authenticate, async (req: AuthRequest, res) => {
 
     const { type } = schema.parse(req.body);
 
+    if (!(await findOwnPost(req.params.id, req.userId!))) {
+      return res.status(404).json({ error: 'Post not found' });
+    }
+
     // Check if reaction exists
     const existing = await prisma.reaction.findUnique({
       where: {
@@ -270,10 +274,14 @@ router.post('/:id/react', authenticate, async (req: AuthRequest, res) => {
 router.post('/:id/comment', authenticate, async (req: AuthRequest, res) => {
   try {
     const schema = z.object({
-      content: z.string().min(1),
+      content: z.string().trim().min(1).max(2000),
     });
 
     const { content } = schema.parse(req.body);
+
+    if (!(await findOwnPost(req.params.id, req.userId!))) {
+      return res.status(404).json({ error: 'Post not found' });
+    }
 
     const comment = await prisma.comment.create({
       data: {
@@ -300,5 +308,12 @@ router.post('/:id/comment', authenticate, async (req: AuthRequest, res) => {
     res.status(500).json({ error: 'Failed to create comment' });
   }
 });
+
+function findOwnPost(postId: string, userId: string) {
+  return prisma.post.findFirst({
+    where: { id: postId, userId },
+    select: { id: true },
+  });
+}
 
 export default router;

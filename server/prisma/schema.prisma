@@ -19,6 +19,7 @@ model User {
   personalityProfile Json?    // Stores AI-generated personality traits
   onboardingComplete Boolean  @default(false)
   explorerScore     Int       @default(0)
+  preferences       Json?     // UserPreferences (view mode, notifications, visuals)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -52,6 +53,8 @@ model Timeline {
   edges             TimelineEdge[] @relation("FromTimeline")
   toEdges           TimelineEdge[] @relation("ToTimeline")
   
+  @@index([userId])
+  @@index([parentTimelineId])
   @@map("timelines")
 }
 
@@ -70,6 +73,8 @@ model Post {
   comments          Comment[]
   reactions         Reaction[]
   
+  @@index([timelineId, createdAt])
+  @@index([userId])
   @@map("posts")
 }
 
@@ -84,6 +89,7 @@ model Comment {
   post              Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
   user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   
+  @@index([postId])
   @@map("comments")
 }
 
@@ -111,6 +117,8 @@ model TimelineEdge {
   fromTimeline      Timeline  @relation("FromTimeline", fields: [fromTimelineId], references: [id], onDelete: Cascade)
   toTimeline        Timeline  @relation("ToTimeline", fields: [toTimelineId], references: [id], onDelete: Cascade)
   
+  @@index([fromTimelineId])
+  @@index([toTimelineId])
   @@map("timeline_edges")
 }
 
@@ -123,10 +131,12 @@ model Paradox {
   timelineIds       String[]  // Array of conflicting timeline IDs
   resolutionOptions Json?     // AI-generated resolution options
   isResolved        Boolean   @default(false)
+  resolution        String?   // The resolution the user chose
   resolvedAt        DateTime?
   createdAt         DateTime  @default(now())
 
   user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   
+  @@index([userId, isResolved])
   @@map("paradoxes")
 }

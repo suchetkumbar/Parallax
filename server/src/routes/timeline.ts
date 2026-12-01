@@ -1,5 +1,6 @@
 import express from 'express';
 import { z } from 'zod';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { authenticate, AuthRequest } from '../middleware/auth.js';
 import { simulateTimeline } from '../services/ai.js';
@@ -67,12 +68,22 @@ router.get('/:id', authenticate, async (req: AuthRequest, res) => {
 router.post('/create', authenticate, async (req: AuthRequest, res) => {
   try {
     const schema = z.object({
-      name: z.string().optional(),
+      name: z.string().trim().max(100).optional(),
       parentTimelineId: z.string().optional(),
-      colorCode: z.string().optional(),
+      colorCode: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
     });
 
     const data = schema.parse(req.body);
+
+    if (data.parentTimelineId) {
+      const parent = await prisma.timeline.findFirst({
+        where: { id: data.parentTimelineId, userId: req.userId! },
+        select: { id: true },
+      });
+      if (!parent) {
+        return res.status(404).json({ error: 'Parent timeline not found' });
+      }
+    }
 
     const timeline = await prisma.timeline.create({
       data: {
@@ -97,7 +108,7 @@ router.post('/split', authenticate, async (req: AuthRequest, res) => {
   try {
     const schema = z.object({
       postId: z.string(),
-      selectedOptions: z.array(z.string()).min(2),
+      selectedOptions: z.array(z.string().trim().min(1).max(300)).min(2).max(6),
     });
 
     const { postId, selectedOptions } = schema.parse(req.body);
@@ -126,10 +137,19 @@ router.post('/split', authenticate, async (req: AuthRequest, res) => {
       return res.status(404).json({ error: 'Decision point post not found' });
     }
 
-    // Generate timelines for each option
-    const newTimelines = await Promise.all(
-      selectedOptions.map(async (option) => {
-        const simulationResult = await simulateTimeline({
+    // A decision point splits once; guards against double-submits re-running the AI
+    const alreadySplit = await prisma.timeline.findFirst({
+      where: { splitPointPostId: postId, userId: req.userId! },
+      select: { id: true },
+    });
+    if (alreadySplit) {
+      return res.status(409).json({ error: 'This decision point has already been split' });
+    }
+
+    // Run the AI simulations first (slow, no DB writes)...
+    const simulations = await Promise.all(
+      selectedOptions.map((option) =>
+        simulateTimeline({
           originalPost: post.content,
           decision: option,
           userContext: {
@@ -138,33 +158,37 @@ router.post('/split', authenticate, async (req: AuthRequest, res) => {
             interests: [],
             friends: [],
           },
-        });
+        })
+      )
+    );
 
-        // Create timeline
-        const timeline = await prisma.timeline.create({
+    // ...then write everything atomically, so a failure never leaves half a split behind
+    const newTimelines = await prisma.$transaction(async (tx) => {
+      const created = [];
+      for (const [i, simulation] of simulations.entries()) {
+        const timeline = await tx.timeline.create({
           data: {
             userId: req.userId!,
             parentTimelineId: post.timelineId,
             splitPointPostId: postId,
-            probabilityScore: simulationResult.probability,
+            name: selectedOptions[i].slice(0, 100),
+            probabilityScore: simulation.probability,
             colorCode: generateTimelineColor(),
             vitalityScore: 1.0,
-            metadata: simulationResult,
+            metadata: toJson(simulation),
           },
         });
 
-        // Create simulated posts
-        await prisma.post.createMany({
-          data: simulationResult.posts.map((p: any) => ({
+        await tx.post.createMany({
+          data: simulation.posts.map((p) => ({
             timelineId: timeline.id,
             userId: req.userId!,
             content: p.content,
-            createdAt: new Date(p.date),
+            createdAt: toPostDate(p.date),
           })),
         });
 
-        // Create timeline edge
-        await prisma.timelineEdge.create({
+        await tx.timelineEdge.create({
           data: {
             fromTimelineId: post.timelineId,
             toTimelineId: timeline.id,
@@ -172,9 +196,10 @@ router.post('/split', authenticate, async (req: AuthRequest, res) => {
           },
         });
 
-        return timeline;
-      })
-    );
+        created.push(timeline);
+      }
+      return created;
+    });
 
     // Check for paradoxes
     await detectParadoxes(req.userId!);
@@ -196,7 +221,7 @@ router.post('/split', authenticate, async (req: AuthRequest, res) => {
 router.post('/merge-preview', authenticate, async (req: AuthRequest, res) => {
   try {
     const schema = z.object({
-      timelineIds: z.array(z.string()).min(2),
+      timelineIds: z.array(z.string()).min(2).max(6),
     });
 
     const { timelineIds } = schema.parse(req.body);
@@ -212,7 +237,7 @@ router.post('/merge-preview', authenticate, async (req: AuthRequest, res) => {
       },
     });
 
-    if (timelines.length !== timelineIds.length) {
+    if (timelines.length !== new Set(timelineIds).size) {
       return res.status(404).json({ error: 'Some timelines not found' });
     }
 
@@ -232,8 +257,8 @@ router.post('/merge-preview', authenticate, async (req: AuthRequest, res) => {
 router.post('/merge-commit', authenticate, async (req: AuthRequest, res) => {
   try {
     const schema = z.object({
-      timelineIds: z.array(z.string()).min(2),
-      mergedName: z.string().optional(),
+      timelineIds: z.array(z.string()).min(2).max(6),
+      mergedName: z.string().trim().max(100).optional(),
     });
 
     const { timelineIds, mergedName } = schema.parse(req.body);
@@ -243,62 +268,70 @@ router.post('/merge-commit', authenticate, async (req: AuthRequest, res) => {
       where: {
         id: { in: timelineIds },
         userId: req.userId!,
+        isArchived: false,
       },
       include: {
         posts: true,
       },
     });
 
-    if (timelines.length !== timelineIds.length) {
+    if (timelines.length !== new Set(timelineIds).size) {
       return res.status(404).json({ error: 'Some timelines not found' });
     }
 
     // Generate merged timeline content
     const mergedContent = await generateMergePreview(timelines);
 
-    // Create merged timeline
-    const mergedTimeline = await prisma.timeline.create({
-      data: {
-        userId: req.userId!,
-        name: mergedName || 'Merged Timeline',
-        colorCode: generateTimelineColor(),
-        probabilityScore: timelines.reduce((sum, t) => sum + t.probabilityScore, 0) / timelines.length,
-        metadata: mergedContent,
-      },
-    });
-
-    // Archive original timelines
-    await prisma.timeline.updateMany({
-      where: { id: { in: timelineIds } },
-      data: { isArchived: true },
-    });
-
-    // Create edges
-    await prisma.timelineEdge.createMany({
-      data: timelineIds.map(id => ({
-        fromTimelineId: id,
-        toTimelineId: mergedTimeline.id,
-        relationshipType: 'merge',
-      })),
-    });
-
-    // Create merged posts
-    if (mergedContent.posts) {
-      await prisma.post.createMany({
-        data: mergedContent.posts.map((p: any) => ({
-          timelineId: mergedTimeline.id,
+    const mergedTimeline = await prisma.$transaction(async (tx) => {
+      const merged = await tx.timeline.create({
+        data: {
           userId: req.userId!,
-          content: p.content,
-          createdAt: new Date(p.date || new Date()),
+          name: mergedName || 'Merged Timeline',
+          colorCode: generateTimelineColor(),
+          probabilityScore: timelines.reduce((sum, t) => sum + t.probabilityScore, 0) / timelines.length,
+          metadata: toJson({
+            mergedFrom: timelineIds,
+            events: mergedContent.events,
+            friendReactions: mergedContent.friendReactions,
+          }),
+        },
+      });
+
+      // Archive original timelines
+      await tx.timeline.updateMany({
+        where: { id: { in: timelineIds }, userId: req.userId! },
+        data: { isArchived: true },
+      });
+
+      await tx.timelineEdge.createMany({
+        data: timelineIds.map(id => ({
+          fromTimelineId: id,
+          toTimelineId: merged.id,
+          relationshipType: 'merge',
         })),
       });
-    }
+
+      // Copy the selected posts, keeping their original dates
+      if (mergedContent.posts.length > 0) {
+        await tx.post.createMany({
+          data: mergedContent.posts.map((p) => ({
+            timelineId: merged.id,
+            userId: req.userId!,
+            content: p.content,
+            createdAt: p.createdAt,
+          })),
+        });
+      }
+
+      return merged;
+    });
 
     res.json({ timeline: mergedTimeline });
   } catch (error: any) {
     if (error instanceof z.ZodError) {
       return res.status(400).json({ error: 'Invalid input', details: error.errors });
     }
+    console.error('Merge timelines error:', error);
     res.status(500).json({ error: 'Failed to merge timelines' });
   }
 });
@@ -312,16 +345,32 @@ router.post('/onboarding-split', authenticate, async (req: AuthRequest, res) => 
 
     const { decision } = schema.parse(req.body);
 
-    // Get user's prime timeline
-    const primeTimeline = await prisma.timeline.findFirst({
-      where: {
-        userId: req.userId!,
-        parentTimelineId: null,
-      },
-    });
+    const primeTimeline = await findPrimeTimeline(req.userId!);
 
     if (!primeTimeline) {
       return res.status(404).json({ error: 'Prime timeline not found' });
+    }
+
+    // Idempotent: if the onboarding split already happened (refresh, double-click,
+    // retry), return the existing timelines instead of paying for new simulations
+    const existing = await prisma.timeline.findMany({
+      where: {
+        userId: req.userId!,
+        parentTimelineId: primeTimeline.id,
+        name: { in: ['Timeline Alpha', 'Timeline Beta'] },
+      },
+      include: { posts: true },
+    });
+    const existingAlpha = existing.find(t => t.name === 'Timeline Alpha');
+    const existingBeta = existing.find(t => t.name === 'Timeline Beta');
+    if (existingAlpha && existingBeta) {
+      const { posts: alphaPosts, ...alpha } = existingAlpha;
+      const { posts: betaPosts, ...beta } = existingBeta;
+      return res.json({
+        timelineAlpha: alpha,
+        timelineBeta: beta,
+        simulatedPosts: [...alphaPosts, ...betaPosts],
+      });
     }
 
     // Generate both timelines
@@ -338,48 +387,56 @@ router.post('/onboarding-split', authenticate, async (req: AuthRequest, res) => 
       }),
     ]);
 
-    // Create timelines
-    const alpha = await prisma.timeline.create({
-      data: {
-        userId: req.userId!,
-        parentTimelineId: primeTimeline.id,
-        name: 'Timeline Alpha',
-        colorCode: '#00F5FF',
-        probabilityScore: timelineAlpha.probability,
-        metadata: timelineAlpha,
-      },
-    });
-
-    const beta = await prisma.timeline.create({
-      data: {
-        userId: req.userId!,
-        parentTimelineId: primeTimeline.id,
-        name: 'Timeline Beta',
-        colorCode: '#B537F2',
-        probabilityScore: timelineBeta.probability,
-        metadata: timelineBeta,
-      },
-    });
-
-    // Create posts
-    await Promise.all([
-      prisma.post.createMany({
-        data: timelineAlpha.posts.map((p: any) => ({
-          timelineId: alpha.id,
+    const { alpha, beta } = await prisma.$transaction(async (tx) => {
+      const alpha = await tx.timeline.create({
+        data: {
           userId: req.userId!,
-          content: p.content,
-          createdAt: new Date(p.date || new Date()),
-        })),
-      }),
-      prisma.post.createMany({
-        data: timelineBeta.posts.map((p: any) => ({
-          timelineId: beta.id,
+          parentTimelineId: primeTimeline.id,
+          name: 'Timeline Alpha',
+          colorCode: '#00F5FF',
+          probabilityScore: timelineAlpha.probability,
+          metadata: toJson(timelineAlpha),
+        },
+      });
+
+      const beta = await tx.timeline.create({
+        data: {
           userId: req.userId!,
-          content: p.content,
-          createdAt: new Date(p.date || new Date()),
+          parentTimelineId: primeTimeline.id,
+          name: 'Timeline Beta',
+          colorCode: '#B537F2',
+          probabilityScore: timelineBeta.probability,
+          metadata: toJson(timelineBeta),
+        },
+      });
+
+      await tx.post.createMany({
+        data: [
+          ...timelineAlpha.posts.map((p) => ({
+            timelineId: alpha.id,
+            userId: req.userId!,
+            content: p.content,
+            createdAt: toPostDate(p.date),
+          })),
+          ...timelineBeta.posts.map((p) => ({
+            timelineId: beta.id,
+            userId: req.userId!,
+            content: p.content,
+            createdAt: toPostDate(p.date),
+          })),
+        ],
+      });
+
+      await tx.timelineEdge.createMany({
+        data: [alpha, beta].map(t => ({
+          fromTimelineId: primeTimeline.id,
+          toTimelineId: t.id,
+          relationshipType: 'split',
         })),
-      }),
-    ]);
+      });
+
+      return { alpha, beta };
+    });
 
     res.json({
       timelineAlpha: alpha,
@@ -387,6 +444,9 @@ router.post('/onboarding-split', authenticate, async (req: AuthRequest, res) => 
       simulatedPosts: [...timelineAlpha.posts, ...timelineBeta.posts],
     });
   } catch (error: any) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ error: 'Invalid input', details: error.errors });
+    }
     console.error('Onboarding split error:', error);
     res.status(500).json({ error: 'Failed to create onboarding split' });
   }
@@ -398,13 +458,35 @@ function generateTimelineColor(): string {
   return colors[Math.floor(Math.random() * colors.length)];
 }
 
-async function generateMergePreview(timelines: any[]): Promise<any> {
+/** The prime timeline is the user's first root timeline, created at signup. */
+export function findPrimeTimeline(userId: string) {
+  return prisma.timeline.findFirst({
+    where: { userId, parentTimelineId: null },
+    orderBy: { createdAt: 'asc' },
+  });
+}
+
+/** AI-generated dates can be missing or malformed; never let one break an insert. */
+function toPostDate(value: unknown): Date {
+  const date = new Date(typeof value === 'string' || typeof value === 'number' ? value : NaN);
+  return Number.isNaN(date.getTime()) ? new Date() : date;
+}
+
+function toJson(value: unknown): Prisma.InputJsonValue {
+  return value as Prisma.InputJsonValue;
+}
+
+async function generateMergePreview(timelines: Array<{ posts: Array<{ content: string; createdAt: Date }> }>) {
   // This would call AI to generate merged content
   // For now, return a simple merge
   return {
-    posts: timelines.flatMap(t => t.posts).slice(0, 10),
-    events: [],
-    friendReactions: [],
+    posts: timelines
+      .flatMap(t => t.posts)
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      .slice(0, 10)
+      .map(p => ({ content: p.content, createdAt: p.createdAt })),
+    events: [] as unknown[],
+    friendReactions: [] as unknown[],
   };
 }
 

@@ -61,10 +61,10 @@ cd ..
 ```
 
 4. Set up environment variables:
-- Copy `.env` and fill in your values:
+- Copy `.env.example` to `server/.env` (the backend reads it from there) and to `.env` in the root (the frontend reads `VITE_API_URL`), then fill in your values:
   - `DATABASE_URL` - PostgreSQL connection string
   - `JWT_SECRET` - Secret key for JWT tokens
-  - `ANTHROPIC_API_KEY` - Your Anthropic API key
+  - `OPENAI_API_KEY` - Your OpenAI API key
   - `PORT` - Backend server port (default: 3001)
   - `VITE_API_URL` - Backend API URL (default: http://localhost:3001/api)
 
@@ -102,7 +102,7 @@ Parallax/
 │   │   ├── routes/        # API route handlers
 │   │   ├── services/      # Business logic (AI, paradox detection)
 │   │   ├── middleware/    # Auth middleware
-│   │   ├── lib/           # Utilities (Prisma, Anthropic)
+│   │   ├── lib/           # Utilities (Prisma, OpenAI, JWT)
 │   │   └── socket/        # WebSocket handlers
 │   └── prisma/            # Database schema
 ├── src/                    # Frontend React app
@@ -136,10 +136,10 @@ See `server/README.md` for detailed API endpoint documentation.
 
 ## Environment Variables
 
-Required environment variables (see `.env`):
+Required environment variables (see `.env.example`):
 - `DATABASE_URL` - PostgreSQL connection string
-- `JWT_SECRET` - Secret for JWT tokens
-- `ANTHROPIC_API_KEY` - Anthropic Claude API key
+- `JWT_SECRET` - Secret for JWT tokens (the server refuses to start without it)
+- `OPENAI_API_KEY` - OpenAI API key (used for timeline simulation and Ghost Mode)
 - `PORT` - Backend port (default: 3001)
 - `VITE_API_URL` - Backend API URL
 

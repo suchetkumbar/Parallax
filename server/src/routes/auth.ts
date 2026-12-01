@@ -1,8 +1,8 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
+import { signToken } from '../lib/jwt.js';
 import { authenticate, AuthRequest } from '../middleware/auth.js';
 
 const router = express.Router();
@@ -56,11 +56,7 @@ router.post('/signup', async (req, res) => {
     });
 
     // Generate JWT
-    const token = jwt.sign(
-      { userId: user.id },
-      process.env.JWT_SECRET!,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-    );
+    const token = signToken(user.id);
 
     res.status(201).json({
       token,
@@ -103,11 +99,7 @@ router.post('/login', async (req, res) => {
     }
 
     // Generate JWT
-    const token = jwt.sign(
-      { userId: user.id },
-      process.env.JWT_SECRET!,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-    );
+    const token = signToken(user.id);
 
     res.json({
       token,
@@ -137,11 +129,7 @@ router.post('/logout', authenticate, async (req: AuthRequest, res) => {
 // Refresh token
 router.post('/refresh', authenticate, async (req: AuthRequest, res) => {
   try {
-    const newToken = jwt.sign(
-      { userId: req.userId! },
-      process.env.JWT_SECRET!,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-    );
+    const newToken = signToken(req.userId!);
 
     res.json({ token: newToken });
   } catch (error) {

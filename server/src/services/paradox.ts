@@ -10,7 +10,7 @@ export interface Paradox {
 
 export async function detectParadoxes(userId: string): Promise<void> {
   const timelines = await prisma.timeline.findMany({
-    where: { userId },
+    where: { userId, isArchived: false },
     include: {
       posts: {
         take: 10,
@@ -19,15 +19,24 @@ export async function detectParadoxes(userId: string): Promise<void> {
     },
   });
 
+  // Skip conflicts already recorded and still unresolved, so re-running after
+  // every split doesn't pile up duplicates
+  const open = await prisma.paradox.findMany({
+    where: { userId, isResolved: false },
+    select: { type: true, timelineIds: true },
+  });
+  const pairKey = (type: string, ids: string[]) => `${type}:${[...ids].sort().join('|')}`;
+  const known = new Set(open.map(p => pairKey(p.type, p.timelineIds)));
+
   const paradoxes: Paradox[] = [];
 
-  // Check for relationship paradoxes
-  for (const tl1 of timelines) {
-    for (const tl2 of timelines) {
-      if (tl1.id === tl2.id) continue;
-
-      const conflict = checkRelationshipConflict(tl1, tl2);
-      if (conflict) {
+  // Check each unordered pair once
+  for (let i = 0; i < timelines.length; i++) {
+    for (let j = i + 1; j < timelines.length; j++) {
+      const tl1 = timelines[i];
+      const tl2 = timelines[j];
+      const conflict = checkRelationshipConflict(tl1, tl2) ?? checkRelationshipConflict(tl2, tl1);
+      if (conflict && !known.has(pairKey('relationship', [tl1.id, tl2.id]))) {
         paradoxes.push({
           type: 'relationship',
           severity: 'major',
@@ -43,7 +52,6 @@ export async function detectParadoxes(userId: string): Promise<void> {
   // etc.
 
   if (paradoxes.length > 0) {
-    // Save paradoxes to database
     await prisma.paradox.createMany({
       data: paradoxes.map(p => ({
         userId,
