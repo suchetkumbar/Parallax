@@ -14,8 +14,10 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ["Space Grotesk", "sans-serif"],
-        mono: ["JetBrains Mono", "monospace"],
+        // Archivo: the app speaking (UI, headings, numbers)
+        sans: ["Archivo", "system-ui", "sans-serif"],
+        // Literata: the user speaking (posts, decisions, alternate selves)
+        serif: ["Literata", "Georgia", "serif"],
       },
       colors: {
         border: "hsl(var(--border))",
@@ -61,13 +63,14 @@ export default {
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
         },
-        timeline: {
-          cyan: "hsl(var(--timeline-cyan))",
-          purple: "hsl(var(--timeline-purple))",
-          pink: "hsl(var(--timeline-pink))",
-          green: "hsl(var(--timeline-green))",
-          gold: "hsl(var(--timeline-gold))",
-          orange: "hsl(var(--timeline-orange))",
+        stock: "hsl(var(--stock))",
+        print: "hsl(var(--print))",
+        ink: "hsl(var(--ink))",
+        graphite: "hsl(var(--graphite))",
+        rule: "hsl(var(--rule))",
+        plate: {
+          red: "hsl(var(--plate-red))",
+          cyan: "hsl(var(--plate-cyan))",
         },
       },
       borderRadius: {

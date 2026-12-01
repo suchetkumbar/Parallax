@@ -1,23 +1,19 @@
-import { useLocation } from "react-router-dom";
-import { useEffect } from "react";
+import { Link, useLocation } from "react-router-dom";
+import Plates from "@/components/Plates";
 
 const NotFound = () => {
   const location = useLocation();
 
-  useEffect(() => {
-    console.error("404 Error: User attempted to access non-existent route:", location.pathname);
-  }, [location.pathname]);
-
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted">
-      <div className="text-center">
-        <h1 className="mb-4 text-4xl font-bold">404</h1>
-        <p className="mb-4 text-xl text-muted-foreground">Oops! Page not found</p>
-        <a href="/" className="text-primary underline hover:text-primary/90">
-          Return to Home
-        </a>
-      </div>
-    </div>
+    <main className="flex min-h-screen flex-col items-start justify-center gap-6 bg-stock px-6 sm:px-16">
+      <Plates as="h1" text="404" offset={12} className="display text-[clamp(96px,18vw,220px)] leading-none" />
+      <p className="max-w-[560px] font-serif text-xl leading-[1.5]">
+        Nothing exists at <span className="font-sans font-semibold">{location.pathname}</span> in this timeline.
+      </p>
+      <Link to="/" className="min-h-11 rounded-[3px] border-[1.5px] border-ink px-5 py-3 font-semibold no-underline hover:bg-accent">
+        Go to the home page
+      </Link>
+    </main>
   );
 };
 

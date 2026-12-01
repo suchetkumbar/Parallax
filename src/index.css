@@ -1,62 +1,58 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Stereograph: two offset printing plates (red and cyan) on card stock.
+ * Red and cyan only ever mean the two sides of a split; where they overlap
+ * they multiply into the overprint ink used for text.
+ */
 @layer base {
   :root {
-    /* Core palette - HSL */
-    --background: 230 60% 10%;
-    --foreground: 190 100% 95%;
+    /* Inks */
+    --stock: 80 13% 91%;      /* #E8EAE4 page ground */
+    --print: 75 20% 96%;      /* #F6F7F3 posts, inputs, panels */
+    --ink: 162 10% 19%;       /* #2B3532 overprint: red x cyan */
+    --graphite: 146 4% 36%;   /* #59605C secondary text */
+    --rule: 98 7% 78%;        /* #C5CAC2 hairlines */
+    --plate-red: 6 74% 57%;   /* #E2503F */
+    --plate-cyan: 193 65% 52%;/* #34B2D4 */
+    /* Extra inks, only for splits with more than two branches */
+    --ink-ochre: 42 75% 45%;  /* #C7951C */
+    --ink-violet: 250 55% 59%;/* #6D5BD0 */
+    --ink-green: 155 39% 40%; /* #3E8E6A */
 
-    --card: 230 40% 15%;
-    --card-foreground: 190 100% 95%;
+    /* shadcn/ui tokens mapped onto the inks */
+    --background: var(--stock);
+    --foreground: var(--ink);
+    --card: var(--print);
+    --card-foreground: var(--ink);
+    --popover: var(--print);
+    --popover-foreground: var(--ink);
+    --primary: var(--ink);
+    --primary-foreground: var(--print);
+    --secondary: 80 9% 86%;
+    --secondary-foreground: var(--ink);
+    --muted: 80 9% 86%;
+    --muted-foreground: var(--graphite);
+    --accent: 80 9% 84%;
+    --accent-foreground: var(--ink);
+    /* Errors get their own deep brick so they never read as "the red timeline" */
+    --destructive: 5 59% 40%;
+    --destructive-foreground: var(--print);
+    --border: var(--rule);
+    --input: var(--graphite);
+    --ring: var(--plate-cyan);
+    --radius: 0.1875rem;
 
-    --popover: 230 40% 15%;
-    --popover-foreground: 190 100% 95%;
-
-    --primary: 185 100% 49%;
-    --primary-foreground: 230 60% 10%;
-
-    --secondary: 275 88% 58%;
-    --secondary-foreground: 0 0% 100%;
-
-    --muted: 230 30% 20%;
-    --muted-foreground: 220 20% 55%;
-
-    --accent: 48 100% 50%;
-    --accent-foreground: 230 60% 10%;
-
-    --destructive: 340 100% 58%;
-    --destructive-foreground: 0 0% 100%;
-
-    --border: 230 30% 22%;
-    --input: 230 30% 22%;
-    --ring: 185 100% 49%;
-
-    --radius: 1rem;
-
-    /* Timeline colors */
-    --timeline-cyan: 185 100% 49%;
-    --timeline-purple: 275 88% 58%;
-    --timeline-pink: 340 100% 58%;
-    --timeline-green: 110 100% 55%;
-    --timeline-gold: 48 100% 50%;
-    --timeline-orange: 20 100% 60%;
-
-    /* Glass tokens */
-    --glass-bg: 230 40% 15%;
-    --glass-border: 0 0% 100%;
-
-    --sidebar-background: 230 60% 10%;
-    --sidebar-foreground: 190 100% 95%;
-    --sidebar-primary: 185 100% 49%;
-    --sidebar-primary-foreground: 230 60% 10%;
-    --sidebar-accent: 230 30% 20%;
-    --sidebar-accent-foreground: 190 100% 95%;
-    --sidebar-border: 230 30% 22%;
-    --sidebar-ring: 185 100% 49%;
+    --sidebar-background: var(--stock);
+    --sidebar-foreground: var(--ink);
+    --sidebar-primary: var(--ink);
+    --sidebar-primary-foreground: var(--print);
+    --sidebar-accent: 80 9% 86%;
+    --sidebar-accent-foreground: var(--ink);
+    --sidebar-border: var(--rule);
+    --sidebar-ring: var(--plate-cyan);
   }
 }
 
@@ -66,145 +62,75 @@
   }
 
   body {
-    @apply bg-background text-foreground font-sans;
-    font-family: 'Space Grotesk', sans-serif;
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: "kern";
   }
 
-  code, pre, .font-mono {
-    font-family: 'JetBrains Mono', monospace;
+  :focus-visible {
+    outline: 3px solid hsl(var(--plate-cyan));
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: hsl(var(--plate-cyan) / 0.35);
   }
 }
 
 @layer components {
-  /* Glassmorphism card */
-  .glass {
-    background: hsla(var(--glass-bg) / 0.6);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid hsla(var(--glass-border) / 0.1);
-    border-radius: var(--radius);
-  }
-
-  .glass-hover:hover {
-    border-color: hsl(var(--primary));
-    box-shadow: 0 12px 48px hsla(var(--primary) / 0.3);
-    transform: translateY(-4px);
-  }
-
-  /* Neon glow */
-  .neon-glow {
-    box-shadow: 0 0 15px hsla(var(--primary) / 0.4),
-                0 0 45px hsla(var(--primary) / 0.15);
-  }
-
-  .neon-text {
-    text-shadow: 0 0 10px hsla(var(--primary) / 0.6),
-                 0 0 40px hsla(var(--primary) / 0.3);
-  }
-
-  .neon-text-purple {
-    text-shadow: 0 0 10px hsla(var(--timeline-purple) / 0.6),
-                 0 0 40px hsla(var(--timeline-purple) / 0.3);
-  }
-
-  .neon-text-pink {
-    text-shadow: 0 0 10px hsla(var(--timeline-pink) / 0.6),
-                 0 0 40px hsla(var(--timeline-pink) / 0.3);
-  }
-
-  .neon-text-green {
-    text-shadow: 0 0 10px hsla(var(--timeline-green) / 0.6),
-                 0 0 40px hsla(var(--timeline-green) / 0.3);
-  }
-
-  .neon-text-gold {
-    text-shadow: 0 0 10px hsla(var(--timeline-gold) / 0.6),
-                 0 0 40px hsla(var(--timeline-gold) / 0.3);
-  }
-
-  /* CRT scanlines overlay */
-  .scanlines::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: repeating-linear-gradient(
-      0deg,
-      transparent,
-      transparent 2px,
-      hsla(var(--background) / 0.03) 2px,
-      hsla(var(--background) / 0.03) 4px
-    );
-    pointer-events: none;
-    z-index: 50;
-  }
-
-  /* Chromatic aberration */
-  .chromatic {
+  /* Two printing plates: red underneath, cyan multiplied on top, offset by --plate-offset */
+  .plates {
     position: relative;
+    display: inline-block;
+    isolation: isolate;
   }
-  .chromatic::before,
-  .chromatic::after {
-    content: attr(data-text);
+  .plates > .plate-red {
+    color: hsl(var(--plate-red));
+  }
+  .plates > .plate-cyan {
     position: absolute;
     inset: 0;
+    color: hsl(var(--plate-cyan));
+    mix-blend-mode: multiply;
+    transform: translateX(var(--plate-offset, 6px));
+    transition: transform 120ms linear;
     pointer-events: none;
   }
-  .chromatic::before {
-    color: hsl(var(--timeline-pink));
-    clip-path: inset(0 0 0 0);
-    transform: translate(2px, -1px);
-    opacity: 0.4;
-  }
-  .chromatic::after {
-    color: hsl(var(--primary));
-    clip-path: inset(0 0 0 0);
-    transform: translate(-2px, 1px);
-    opacity: 0.4;
+
+  /* The primary action carries both plates as its edge */
+  .edge-plates {
+    box-shadow: -3px 3px 0 hsl(var(--plate-red)), 3px -3px 0 hsl(var(--plate-cyan));
   }
 
-  /* Holographic gradient */
-  .holo-gradient {
-    background: linear-gradient(
-      135deg,
-      hsl(var(--primary)),
-      hsl(var(--timeline-purple)),
-      hsl(var(--timeline-pink)),
-      hsl(var(--primary))
-    );
-    background-size: 300% 300%;
-    animation: holo-shift 6s ease infinite;
+  /* Display type: wide and heavy */
+  .display {
+    font-weight: 800;
+    font-stretch: 125%;
+    letter-spacing: -0.02em;
   }
 
-  @keyframes holo-shift {
-    0%, 100% { background-position: 0% 50%; }
-    50% { background-position: 100% 50%; }
+  /* The onboarding split: the two plates pull apart from the centre, once */
+  .split-in-left {
+    animation: split-in-left 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
-
-  /* Pulse ring for nodes */
-  .pulse-ring {
-    animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  .split-in-right {
+    animation: split-in-right 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
-
-  @keyframes pulse-ring {
-    0%, 100% { box-shadow: 0 0 0 0 hsla(var(--primary) / 0.4); }
-    50% { box-shadow: 0 0 0 12px hsla(var(--primary) / 0); }
+  @keyframes split-in-left {
+    from { transform: translateX(50%); opacity: 0.6; }
+    to { transform: none; opacity: 1; }
   }
-
-  /* Float animation */
-  .float {
-    animation: float 6s ease-in-out infinite;
+  @keyframes split-in-right {
+    from { transform: translateX(-50%); opacity: 0.6; }
+    to { transform: none; opacity: 1; }
   }
+}
 
-  @keyframes float {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-10px); }
+@media (prefers-reduced-motion: reduce) {
+  .plates > .plate-cyan {
+    transition: none;
   }
-
-  /* Grid lines background */
-  .grid-bg {
-    background-image:
-      linear-gradient(hsla(var(--primary) / 0.05) 1px, transparent 1px),
-      linear-gradient(90deg, hsla(var(--primary) / 0.05) 1px, transparent 1px);
-    background-size: 60px 60px;
+  .split-in-left,
+  .split-in-right {
+    animation: none;
   }
 }

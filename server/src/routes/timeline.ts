@@ -90,7 +90,7 @@ router.post('/create', authenticate, async (req: AuthRequest, res) => {
         userId: req.userId!,
         name: data.name,
         parentTimelineId: data.parentTimelineId,
-        colorCode: data.colorCode || '#00F5FF',
+        colorCode: data.colorCode || '#2B3532',
       },
     });
 
@@ -393,7 +393,7 @@ router.post('/onboarding-split', authenticate, async (req: AuthRequest, res) => 
           userId: req.userId!,
           parentTimelineId: primeTimeline.id,
           name: 'Timeline Alpha',
-          colorCode: '#00F5FF',
+          colorCode: decision === 'red_pill' ? '#E2503F' : '#34B2D4',
           probabilityScore: timelineAlpha.probability,
           metadata: toJson(timelineAlpha),
         },
@@ -404,7 +404,7 @@ router.post('/onboarding-split', authenticate, async (req: AuthRequest, res) => 
           userId: req.userId!,
           parentTimelineId: primeTimeline.id,
           name: 'Timeline Beta',
-          colorCode: '#B537F2',
+          colorCode: decision === 'red_pill' ? '#34B2D4' : '#E2503F',
           probabilityScore: timelineBeta.probability,
           metadata: toJson(timelineBeta),
         },
@@ -454,7 +454,8 @@ router.post('/onboarding-split', authenticate, async (req: AuthRequest, res) => 
 
 // Helper functions
 function generateTimelineColor(): string {
-  const colors = ['#00F5FF', '#B537F2', '#FF2E97', '#39FF14', '#FFD700', '#FF6B6B'];
+  // Stereograph inks: red and cyan plates first, extra inks for wider splits
+  const colors = ['#E2503F', '#34B2D4', '#C7951C', '#6D5BD0', '#3E8E6A'];
   return colors[Math.floor(Math.random() * colors.length)];
 }
 

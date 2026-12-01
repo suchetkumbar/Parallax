@@ -4,13 +4,12 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { api } from '@/lib/api';
-import { useUserStore } from '@/stores/userStore';
+import { useUserStore, type User } from '@/stores/userStore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
-import ConstellationBg from '@/components/ConstellationBg';
+import AuthShell from '@/components/AuthShell';
 
 const loginSchema = z.object({
   email: z.string().email('Invalid email address'),
@@ -37,7 +36,7 @@ export default function Login() {
     try {
       const response = await api.post<{
         token: string;
-        user: any;
+        user: User;
       }>('/auth/login', data);
 
       setToken(response.token);
@@ -51,62 +50,59 @@ export default function Login() {
       } else {
         navigate('/timeline');
       }
-    } catch (error: any) {
-      toast.error(error.message || 'Invalid credentials');
+    } catch (error) {
+      toast.error((error instanceof Error && error.message) || 'Invalid credentials');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center p-4">
-      <ConstellationBg />
-      <Card className="w-full max-w-md glass relative z-10">
-        <CardHeader>
-          <CardTitle className="text-2xl font-bold">Welcome Back</CardTitle>
-          <CardDescription>Continue your journey through the multiverse</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="you@example.com"
-                {...register('email')}
-              />
-              {errors.email && (
-                <p className="text-sm text-destructive">{errors.email.message}</p>
-              )}
-            </div>
+    <AuthShell
+      title="Welcome back"
+      intro="Your timelines kept going while you were away."
+      footer={
+        <>
+          New here?{' '}
+          <Link to="/signup" className="font-semibold text-ink underline">
+            Create an account
+          </Link>
+        </>
+      }
+    >
+      <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-5">
+        <div className="space-y-2">
+          <Label htmlFor="email">Email</Label>
+          <Input
+            className="min-h-11 bg-stock text-base"
+            id="email"
+            type="email"
+            placeholder="you@example.com"
+            {...register('email')}
+          />
+          {errors.email && (
+            <p role="alert" className="text-sm text-destructive">{errors.email.message}</p>
+          )}
+        </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                placeholder="••••••••"
-                {...register('password')}
-              />
-              {errors.password && (
-                <p className="text-sm text-destructive">{errors.password.message}</p>
-              )}
-            </div>
+        <div className="space-y-2">
+          <Label htmlFor="password">Password</Label>
+          <Input
+            className="min-h-11 bg-stock text-base"
+            id="password"
+            type="password"
+            placeholder="••••••••"
+            {...register('password')}
+          />
+          {errors.password && (
+            <p role="alert" className="text-sm text-destructive">{errors.password.message}</p>
+          )}
+        </div>
 
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? 'Signing in...' : 'Sign In'}
-            </Button>
-          </form>
-
-          <div className="mt-4 text-center text-sm">
-            <span className="text-muted-foreground">Don't have an account? </span>
-            <Link to="/signup" className="text-primary hover:underline">
-              Sign up
-            </Link>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+        <Button type="submit" className="edge-plates min-h-12 w-full text-base font-semibold" disabled={loading}>
+          {loading ? 'Logging in…' : 'Log in'}
+        </Button>
+      </form>
+    </AuthShell>
   );
 }

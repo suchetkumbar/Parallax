@@ -38,7 +38,7 @@ model Timeline {
   parentTimelineId String?
   splitPointPostId String?
   name              String?
-  colorCode         String    @default("#00F5FF")
+  colorCode         String    @default("#2B3532")
   probabilityScore  Float     @default(100.0)
   vitalityScore     Float     @default(1.0)
   isArchived        Boolean   @default(false)

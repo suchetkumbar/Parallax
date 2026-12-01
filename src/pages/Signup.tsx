@@ -4,13 +4,12 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { api } from '@/lib/api';
-import { useUserStore } from '@/stores/userStore';
+import { useUserStore, type User } from '@/stores/userStore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
-import ConstellationBg from '@/components/ConstellationBg';
+import AuthShell from '@/components/AuthShell';
 
 const signupSchema = z.object({
   email: z.string().email('Invalid email address'),
@@ -38,7 +37,7 @@ export default function Signup() {
     try {
       const response = await api.post<{
         token: string;
-        user: any;
+        user: User;
         primeTimelineId: string;
       }>('/auth/signup', data);
 
@@ -53,71 +52,69 @@ export default function Signup() {
       } else {
         navigate('/timeline');
       }
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to create account');
+    } catch (error) {
+      toast.error((error instanceof Error && error.message) || 'Failed to create account');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center p-4">
-      <ConstellationBg />
-      <Card className="w-full max-w-md glass relative z-10">
-        <CardHeader>
-          <CardTitle className="text-2xl font-bold">Create Account</CardTitle>
-          <CardDescription>Enter the multiverse of possibilities</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="you@example.com"
-                {...register('email')}
-              />
-              {errors.email && (
-                <p className="text-sm text-destructive">{errors.email.message}</p>
-              )}
-            </div>
+    <AuthShell
+      title="Start your prime timeline"
+      intro="Every account begins with one timeline. Your first decision splits it in two."
+      footer={
+        <>
+          Already have an account?{' '}
+          <Link to="/login" className="font-semibold text-ink underline">
+            Log in
+          </Link>
+        </>
+      }
+    >
+      <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-5">
+        <div className="space-y-2">
+          <Label htmlFor="email">Email</Label>
+          <Input
+            className="min-h-11 bg-stock text-base"
+            id="email"
+            type="email"
+            placeholder="you@example.com"
+            {...register('email')}
+          />
+          {errors.email && (
+            <p role="alert" className="text-sm text-destructive">{errors.email.message}</p>
+          )}
+        </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                placeholder="••••••••"
-                {...register('password')}
-              />
-              {errors.password && (
-                <p className="text-sm text-destructive">{errors.password.message}</p>
-              )}
-            </div>
+        <div className="space-y-2">
+          <Label htmlFor="password">Password</Label>
+          <Input
+            className="min-h-11 bg-stock text-base"
+            id="password"
+            type="password"
+            placeholder="••••••••"
+            {...register('password')}
+          />
+          {errors.password && (
+            <p role="alert" className="text-sm text-destructive">{errors.password.message}</p>
+          )}
+        </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="username">Username (optional)</Label>
-              <Input
-                id="username"
-                placeholder="Choose a username"
-                {...register('username')}
-              />
-            </div>
+        <div className="space-y-2">
+          <Label htmlFor="username">Username (optional)</Label>
+          <Input
+            className="min-h-11 bg-stock text-base"
+            id="username"
+            placeholder="Choose a username"
+            {...register('username')}
+          />
+        </div>
 
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? 'Creating account...' : 'Sign Up'}
-            </Button>
-          </form>
-
-          <div className="mt-4 text-center text-sm">
-            <span className="text-muted-foreground">Already have an account? </span>
-            <Link to="/login" className="text-primary hover:underline">
-              Sign in
-            </Link>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+        <Button type="submit" className="edge-plates min-h-12 w-full text-base font-semibold" disabled={loading}>
+          {loading ? 'Creating account…' : 'Create account'}
+        </Button>
+      </form>
+    </AuthShell>
   );
 }

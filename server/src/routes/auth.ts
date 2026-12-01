@@ -50,7 +50,7 @@ router.post('/signup', async (req, res) => {
       data: {
         userId: user.id,
         name: 'Prime Timeline',
-        colorCode: '#00F5FF',
+        colorCode: '#2B3532',
         probabilityScore: 100,
       },
     });

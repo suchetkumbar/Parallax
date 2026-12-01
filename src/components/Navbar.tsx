@@ -1,40 +1,60 @@
-import { GitFork, Search, Bell, User } from "lucide-react";
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { useUserStore } from "@/stores/userStore";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 export default function Navbar() {
-  return (
-    <nav className="fixed top-0 left-0 right-0 z-40 glass border-b border-border/30">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <GitFork className="w-5 h-5 text-primary" />
-          <span className="text-lg font-bold tracking-tight text-foreground">
-            Chrono<span className="neon-text text-primary">Fork</span>
-          </span>
-        </div>
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { user, logout } = useUserStore();
 
-        <div className="hidden sm:flex items-center gap-1">
-          {["Timeline", "Explore", "Ghost Mode"].map((item) => (
-            <button
-              key={item}
-              className="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors rounded-md hover:bg-muted/30"
-            >
-              {item}
-            </button>
-          ))}
-        </div>
+  const handleLogout = () => {
+    logout();
+    api.setToken(null);
+    queryClient.clear();
+    navigate("/");
+  };
+
+  const initial = (user?.username || user?.email || "?").charAt(0).toUpperCase();
+
+  return (
+    <header className="border-b-[1.5px] border-ink bg-stock">
+      <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-6 py-3 sm:px-8">
+        <Link to="/" className="display text-xl no-underline">
+          Parallax
+        </Link>
+
+        <nav aria-label="Main" className="flex flex-wrap items-center gap-1">
+          <NavLink
+            to="/timeline"
+            className={({ isActive }) =>
+              cn(
+                "border-b-[3px] px-3.5 py-3 text-[15px] no-underline",
+                isActive ? "border-ink font-bold" : "border-transparent hover:border-rule"
+              )
+            }
+          >
+            Timelines
+          </NavLink>
+        </nav>
 
         <div className="flex items-center gap-3">
-          <button className="text-muted-foreground hover:text-foreground transition-colors">
-            <Search className="w-4 h-4" />
-          </button>
-          <button className="text-muted-foreground hover:text-foreground transition-colors relative">
-            <Bell className="w-4 h-4" />
-            <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-destructive" />
-          </button>
-          <button className="w-7 h-7 rounded-full bg-primary/20 border border-primary/30 flex items-center justify-center text-primary hover:bg-primary/30 transition-colors">
-            <User className="w-3.5 h-3.5" />
+          <span
+            aria-hidden="true"
+            className="flex h-11 w-11 items-center justify-center rounded-full border-[1.5px] border-ink bg-print text-[15px] font-bold"
+          >
+            {initial}
+          </span>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="min-h-11 rounded-[3px] px-3 text-[15px] hover:bg-accent"
+          >
+            Log out
           </button>
         </div>
       </div>
-    </nav>
+    </header>
   );
 }
