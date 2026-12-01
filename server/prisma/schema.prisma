@@ -28,6 +28,7 @@ model User {
   comments          Comment[]
   reactions         Reaction[]
   paradoxes         Paradox[]
+  ghostMessages     GhostMessage[]
   
   @@map("users")
 }
@@ -52,6 +53,7 @@ model Timeline {
   posts             Post[]
   edges             TimelineEdge[] @relation("FromTimeline")
   toEdges           TimelineEdge[] @relation("ToTimeline")
+  ghostMessages     GhostMessage[]
   
   @@index([userId])
   @@index([parentTimelineId])
@@ -139,4 +141,20 @@ model Paradox {
   
   @@index([userId, isResolved])
   @@map("paradoxes")
+}
+
+// One message in a Ghost Mode conversation with the alternate self of a timeline
+model GhostMessage {
+  id                String    @id @default(cuid())
+  userId            String
+  timelineId        String
+  role              String    // "user" | "assistant"
+  content           String
+  createdAt         DateTime  @default(now())
+
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timeline          Timeline  @relation(fields: [timelineId], references: [id], onDelete: Cascade)
+
+  @@index([timelineId, createdAt])
+  @@map("ghost_messages")
 }

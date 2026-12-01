@@ -133,6 +133,9 @@ See `server/README.md` for detailed API endpoint documentation.
 - Frontend dev server: `npm run dev` (port 8080)
 - Backend dev server: `cd server && npm run dev` (port 3001)
 - Database studio: `cd server && npm run db:studio`
+- Frontend tests: `npm test` (API client retry rules, colour helpers)
+- Backend tests: `cd server && npm test` (auth, ownership checks, splitting, archiving, AI output validation, paradox detection). They mock the database and OpenAI, so they need neither.
+- Lint: `npm run lint`
 
 ## Environment Variables
 

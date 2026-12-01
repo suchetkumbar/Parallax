@@ -10,7 +10,7 @@ export interface Timeline {
   probabilityScore: number;
   vitalityScore: number;
   isArchived: boolean;
-  metadata?: any;
+  metadata?: Record<string, unknown> | null;
   createdAt: string;
   updatedAt: string;
   posts?: Post[];

@@ -47,13 +47,15 @@ npm run dev
 - `PATCH /api/user/onboarding` - Complete onboarding
 
 ### Timelines
-- `GET /api/timeline/list` - List all timelines
+- `GET /api/timeline/list` - List active timelines (`?archived=true` for archived ones)
 - `GET /api/timeline/:id` - Get timeline details
 - `POST /api/timeline/create` - Create timeline
 - `POST /api/timeline/split` - Split timeline at decision point
 - `POST /api/timeline/merge-preview` - Preview merge
 - `POST /api/timeline/merge-commit` - Commit merge
 - `POST /api/timeline/onboarding-split` - Onboarding demo split
+- `POST /api/timeline/:id/archive` - Archive a timeline and its branches (not the prime timeline)
+- `POST /api/timeline/:id/restore` - Restore an archived timeline and its branches
 
 ### Posts
 - `GET /api/posts` - List posts (optional ?timeline_id=xxx)
@@ -72,7 +74,9 @@ AI routes are limited to 30 requests per hour. When the model fails twice to ret
 
 ### Ghost Mode
 - `POST /api/ghost/initialize` - Initialize ghost mode
-- `POST /api/ghost/chat` - Chat with alternate self
+- `GET /api/ghost/history?timelineId=` - Saved conversation with a timeline's alternate self
+- `DELETE /api/ghost/history?timelineId=` - Clear that conversation
+- `POST /api/ghost/chat` - Send `{ timelineId, message }`; history is loaded server-side and both turns are saved
 
 ### Paradoxes
 - `GET /api/paradox/list` - List paradoxes

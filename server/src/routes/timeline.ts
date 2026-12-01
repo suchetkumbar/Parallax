@@ -9,13 +9,13 @@ import { io } from '../index.js';
 
 const router = express.Router();
 
-// Get all timelines for user
+// Get all timelines for user (?archived=true lists the archived ones instead)
 router.get('/list', authenticate, async (req: AuthRequest, res) => {
   try {
     const timelines = await prisma.timeline.findMany({
       where: {
         userId: req.userId!,
-        isArchived: false,
+        isArchived: req.query.archived === 'true',
       },
       include: {
         posts: {
@@ -342,6 +342,59 @@ router.post('/merge-commit', authenticate, async (req: AuthRequest, res) => {
   }
 });
 
+// Archive a timeline and every timeline that branched from it
+router.post('/:id/archive', authenticate, async (req: AuthRequest, res) => {
+  try {
+    const timeline = await prisma.timeline.findFirst({
+      where: { id: req.params.id, userId: req.userId! },
+      select: { id: true },
+    });
+    if (!timeline) {
+      return res.status(404).json({ error: 'Timeline not found' });
+    }
+
+    const prime = await findPrimeTimeline(req.userId!);
+    if (prime?.id === timeline.id) {
+      return res.status(400).json({ error: "Your prime timeline can't be archived" });
+    }
+
+    const ids = await collectBranch(req.userId!, timeline.id);
+    await prisma.timeline.updateMany({
+      where: { id: { in: ids }, userId: req.userId! },
+      data: { isArchived: true },
+    });
+
+    res.json({ archived: ids });
+  } catch (error) {
+    console.error('Archive timeline error:', error);
+    res.status(500).json({ error: 'Failed to archive timeline' });
+  }
+});
+
+// Restore an archived timeline and its archived branches
+router.post('/:id/restore', authenticate, async (req: AuthRequest, res) => {
+  try {
+    const timeline = await prisma.timeline.findFirst({
+      where: { id: req.params.id, userId: req.userId!, isArchived: true },
+      select: { id: true },
+    });
+    if (!timeline) {
+      return res.status(404).json({ error: 'Archived timeline not found' });
+    }
+
+    const ids = await collectBranch(req.userId!, timeline.id);
+    await prisma.timeline.updateMany({
+      where: { id: { in: ids }, userId: req.userId! },
+      data: { isArchived: false },
+    });
+
+    res.json({ restored: ids });
+  } catch (error) {
+    console.error('Restore timeline error:', error);
+    res.status(500).json({ error: 'Failed to restore timeline' });
+  }
+});
+
 // Onboarding split (special endpoint for first-time users)
 router.post('/onboarding-split', authenticate, async (req: AuthRequest, res) => {
   try {
@@ -474,6 +527,21 @@ export function findPrimeTimeline(userId: string) {
     where: { userId, parentTimelineId: null },
     orderBy: { createdAt: 'asc' },
   });
+}
+
+/** A timeline's id plus the ids of everything that branched from it, at any depth. */
+async function collectBranch(userId: string, rootId: string): Promise<string[]> {
+  const all = await prisma.timeline.findMany({
+    where: { userId },
+    select: { id: true, parentTimelineId: true },
+  });
+  const ids = [rootId];
+  for (let i = 0; i < ids.length; i++) {
+    for (const t of all) {
+      if (t.parentTimelineId === ids[i] && !ids.includes(t.id)) ids.push(t.id);
+    }
+  }
+  return ids;
 }
 
 /** AI-generated dates can be missing or malformed; never let one break an insert. */

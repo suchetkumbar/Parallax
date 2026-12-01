@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { useUserStore } from '@/stores/userStore';
@@ -10,8 +10,10 @@ import { formatProbability, inkFor } from '@/lib/inks';
 import { cn } from '@/lib/utils';
 
 interface ChatMessage {
+  id: string;
   role: 'user' | 'assistant';
   content: string;
+  createdAt: string;
 }
 
 export default function Ghost() {
@@ -20,8 +22,9 @@ export default function Ghost() {
   const { user, token } = useUserStore();
   const [params, setParams] = useSearchParams();
   const selectedId = params.get('timeline');
-  const [histories, setHistories] = useState<Record<string, ChatMessage[]>>({});
+  const queryClient = useQueryClient();
   const [draft, setDraft] = useState('');
+  const [pending, setPending] = useState<string | null>(null);
   const logRef = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
@@ -37,7 +40,12 @@ export default function Ghost() {
   // Every timeline except the prime one has an alternate you to talk to
   const others = (timelines ?? []).filter((t) => t.parentTimelineId);
   const selected = others.find((t) => t.id === selectedId) ?? null;
-  const history = selected ? histories[selected.id] ?? [] : [];
+
+  const { data: history = [], isLoading: historyLoading } = useQuery({
+    queryKey: ['ghost', selected?.id],
+    queryFn: () => api.get<ChatMessage[]>(`/ghost/history?timelineId=${encodeURIComponent(selected!.id)}`),
+    enabled: !!token && !!selected,
+  });
 
   useEffect(() => {
     if (!selectedId && others.length > 0) setParams({ timeline: others[0].id }, { replace: true });
@@ -45,35 +53,32 @@ export default function Ghost() {
 
   useEffect(() => {
     logRef.current?.lastElementChild?.scrollIntoView({ block: 'nearest' });
-  }, [history.length]);
+  }, [history.length, pending]);
 
   const send = useMutation({
     mutationFn: (message: string) =>
-      api.post<{ message: string }>('/ghost/chat', {
-        timelineId: selected!.id,
-        message,
-        conversationHistory: history.slice(-20),
-      }),
+      api.post<{ message: string }>('/ghost/chat', { timelineId: selected!.id, message }),
     onMutate: (message) => {
-      const timelineId = selected!.id;
-      setHistories((h) => ({ ...h, [timelineId]: [...(h[timelineId] ?? []), { role: 'user', content: message }] }));
+      setPending(message);
       setDraft('');
-      return { timelineId };
+      return { timelineId: selected!.id };
     },
-    onSuccess: (reply, _message, ctx) => {
-      setHistories((h) => ({
-        ...h,
-        [ctx!.timelineId]: [...(h[ctx!.timelineId] ?? []), { role: 'assistant', content: reply.message }],
-      }));
+    onSuccess: (_reply, _message, ctx) => {
+      // The server saved both turns; reload the conversation
+      return queryClient.invalidateQueries({ queryKey: ['ghost', ctx!.timelineId] });
     },
-    onError: (error, message, ctx) => {
+    onError: (error, message) => {
       // Put the unsent message back so nothing is lost
-      if (ctx) {
-        setHistories((h) => ({ ...h, [ctx.timelineId]: (h[ctx.timelineId] ?? []).slice(0, -1) }));
-        setDraft(message);
-      }
+      setDraft(message);
       toast.error(error instanceof Error ? error.message : "They didn't answer. Try again.");
     },
+    onSettled: () => setPending(null),
+  });
+
+  const clear = useMutation({
+    mutationFn: () => api.delete(`/ghost/history?timelineId=${encodeURIComponent(selected!.id)}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['ghost', selected?.id] }),
+    onError: () => toast.error("Couldn't clear the conversation. Try again."),
   });
 
   const submit = (e: FormEvent) => {
@@ -128,16 +133,31 @@ export default function Ghost() {
           <main className="flex min-w-0 max-w-[760px] flex-[999_1_560px] flex-col gap-5">
             <div className="flex flex-col gap-1.5" style={{ borderTop: `4px solid ${inkFor(selected.colorCode)}`, paddingTop: 16 }}>
               <h2 className="display text-[clamp(32px,4vw,48px)] leading-none">The you in {selected.name || 'this timeline'}</h2>
-              <p className="text-graphite">Their answers draw on everything posted in this timeline.</p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-graphite">Their answers draw on everything posted in this timeline.</p>
+                {history.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => clear.mutate()}
+                    disabled={clear.isPending || send.isPending}
+                    className="min-h-11 rounded-[3px] px-3 text-sm font-semibold hover:bg-accent disabled:opacity-50"
+                  >
+                    Start over
+                  </button>
+                )}
+              </div>
             </div>
 
             <ol ref={logRef} aria-live="polite" className="flex flex-col gap-4">
-              {history.length === 0 && (
+              {historyLoading && (
+                <li role="status" className="font-serif text-lg italic text-graphite">Loading the conversation…</li>
+              )}
+              {!historyLoading && history.length === 0 && !pending && (
                 <li className="font-serif text-lg italic text-graphite">Ask them anything. Do they regret it? What surprised them?</li>
               )}
-              {history.map((m, i) => (
+              {history.map((m) => (
                 <li
-                  key={i}
+                  key={m.id}
                   className={cn(
                     'max-w-[85%] rounded-[3px] px-5 py-4 font-serif text-lg leading-[1.6]',
                     m.role === 'user' ? 'self-end border-[1.5px] border-ink' : 'self-start bg-print italic'
@@ -147,10 +167,16 @@ export default function Ghost() {
                   <span className="whitespace-pre-line">{m.content}</span>
                 </li>
               ))}
-              {send.isPending && (
-                <li role="status" className="self-start font-serif italic text-graphite">
-                  Thinking it over…
-                </li>
+              {pending && (
+                <>
+                  <li className="max-w-[85%] self-end rounded-[3px] border-[1.5px] border-ink px-5 py-4 font-serif text-lg leading-[1.6] opacity-70">
+                    <span className="sr-only">You: </span>
+                    <span className="whitespace-pre-line">{pending}</span>
+                  </li>
+                  <li role="status" className="self-start font-serif italic text-graphite">
+                    Thinking it over…
+                  </li>
+                </>
               )}
             </ol>
 

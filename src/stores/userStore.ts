@@ -7,7 +7,7 @@ export interface User {
   email: string;
   username: string | null;
   avatar: string | null;
-  personalityProfile?: any;
+  personalityProfile?: Record<string, unknown> | null;
   onboardingComplete: boolean;
   explorerScore: number;
   createdAt: string;

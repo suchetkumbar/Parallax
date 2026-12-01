@@ -9,6 +9,7 @@ import Navbar from '@/components/Navbar';
 import Plates from '@/components/Plates';
 import PostCard from '@/components/PostCard';
 import Composer from '@/components/Composer';
+import { ArchiveTimelineButton, ArchivedTimelines } from '@/components/ArchiveControls';
 import { divergenceOffset, formatProbability, inkFor } from '@/lib/inks';
 import { cn } from '@/lib/utils';
 
@@ -96,6 +97,16 @@ export default function TimelinePage() {
     setViewMode('feed');
   };
   const parent = active?.parentTimelineId ? timelines.find((t) => t.id === active.parentTimelineId) : null;
+  // The prime timeline is the oldest root (created at signup); merged timelines are roots too
+  const primeId = rail.find((r) => r.depth === 0)?.timeline.id ?? null;
+  const branchCount = useMemo(() => {
+    if (!active) return 0;
+    const ids = [active.id];
+    for (let i = 0; i < ids.length; i++) {
+      for (const t of timelines) if (t.parentTimelineId === ids[i]) ids.push(t.id);
+    }
+    return ids.length - 1;
+  }, [active, timelines]);
 
   return (
     <div className="min-h-screen bg-stock">
@@ -150,6 +161,7 @@ export default function TimelinePage() {
                 );
               })}
             </ol>
+            <ArchivedTimelines />
           </aside>
 
           <main className="flex min-w-0 max-w-[760px] flex-[999_1_560px] flex-col gap-6">
@@ -161,10 +173,23 @@ export default function TimelinePage() {
                   offset={divergenceOffset(active.probabilityScore)}
                   className="display text-[clamp(40px,5vw,64px)] leading-none"
                 />
-                <p className="text-base text-graphite">
-                  {formatProbability(active.probabilityScore)} likely.
-                  {parent ? ` Split from ${parent.name || 'Prime'}.` : ' Your prime timeline.'}
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-base text-graphite">
+                    {formatProbability(active.probabilityScore)} likely.
+                    {parent
+                      ? ` Split from ${parent.name || 'Prime'}.`
+                      : active.id === primeId
+                        ? ' Your prime timeline.'
+                        : ' Merged timeline.'}
+                  </p>
+                  {active.id !== primeId && (
+                    <ArchiveTimelineButton
+                      timeline={active}
+                      branchCount={branchCount}
+                      onArchived={() => primeId && setActiveTimeline(primeId)}
+                    />
+                  )}
+                </div>
               </div>
             )}
 

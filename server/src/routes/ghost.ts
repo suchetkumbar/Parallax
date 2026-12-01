@@ -56,35 +56,87 @@ router.post('/initialize', authenticate, async (req: AuthRequest, res) => {
   }
 });
 
-// Chat with alternate self
-router.post('/chat', authenticate, async (req: AuthRequest, res) => {
+const MAX_HISTORY = 30; // turns sent back to the model for context
+
+async function findOwnTimeline(timelineId: string, userId: string) {
+  return prisma.timeline.findFirst({
+    where: { id: timelineId, userId },
+    select: { id: true },
+  });
+}
+
+// Conversation so far with a timeline's alternate self
+router.get('/history', authenticate, async (req: AuthRequest, res) => {
   try {
-    const schema = z.object({
-      timelineId: z.string(),
-      message: z.string().trim().min(1).max(2000),
-      conversationHistory: z.array(z.object({
-        role: z.enum(['user', 'assistant']),
-        content: z.string().max(4000),
-      })).max(40).optional(),
+    const { timelineId } = z.object({ timelineId: z.string() }).parse(req.query);
+
+    if (!(await findOwnTimeline(timelineId, req.userId!))) {
+      return res.status(404).json({ error: 'Timeline not found' });
+    }
+
+    const messages = await prisma.ghostMessage.findMany({
+      where: { timelineId, userId: req.userId! },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, role: true, content: true, createdAt: true },
     });
 
-    const { timelineId, message, conversationHistory = [] } = schema.parse(req.body);
+    res.json(messages);
+  } catch (error: any) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ error: 'Invalid input', details: error.errors });
+    }
+    res.status(500).json({ error: 'Failed to load the conversation' });
+  }
+});
 
-    // Get timeline and user data
+// Start the conversation over
+router.delete('/history', authenticate, async (req: AuthRequest, res) => {
+  try {
+    const { timelineId } = z.object({ timelineId: z.string() }).parse(req.query);
+
+    if (!(await findOwnTimeline(timelineId, req.userId!))) {
+      return res.status(404).json({ error: 'Timeline not found' });
+    }
+
+    await prisma.ghostMessage.deleteMany({ where: { timelineId, userId: req.userId! } });
+    res.json({ message: 'Conversation cleared' });
+  } catch (error: any) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ error: 'Invalid input', details: error.errors });
+    }
+    res.status(500).json({ error: 'Failed to clear the conversation' });
+  }
+});
+
+// Chat with alternate self. History comes from the database, so the client sends only the new message.
+router.post('/chat', authenticate, async (req: AuthRequest, res) => {
+  try {
+    const { timelineId, message } = z
+      .object({
+        timelineId: z.string(),
+        message: z.string().trim().min(1).max(2000),
+      })
+      .parse(req.body);
+
     const timeline = await prisma.timeline.findFirst({
-      where: {
-        id: timelineId,
-        userId: req.userId!,
-      },
-      include: {
-        posts: true,
-        user: true,
-      },
+      where: { id: timelineId, userId: req.userId! },
+      include: { posts: true },
     });
 
     if (!timeline) {
       return res.status(404).json({ error: 'Timeline not found' });
     }
+
+    const recent = await prisma.ghostMessage.findMany({
+      where: { timelineId, userId: req.userId! },
+      orderBy: { createdAt: 'desc' },
+      take: MAX_HISTORY,
+      select: { role: true, content: true },
+    });
+    const history = recent.reverse().map((m) => ({
+      role: m.role === 'assistant' ? ('assistant' as const) : ('user' as const),
+      content: m.content,
+    }));
 
     // Persona goes in the system message; user text stays in user/assistant turns
     const response = await openai.chat.completions.create({
@@ -92,16 +144,32 @@ router.post('/chat', authenticate, async (req: AuthRequest, res) => {
       max_tokens: 1000,
       messages: [
         { role: 'system', content: buildAlternateSelfPrompt(timeline) },
-        ...conversationHistory,
+        ...history,
         { role: 'user', content: message },
       ],
     });
 
-    const content = response.choices[0]?.message?.content ?? '';
+    const content = response.choices[0]?.message?.content?.trim();
+    if (!content) {
+      return res.status(502).json({ error: "They didn't answer. Try again in a moment." });
+    }
+
+    // Save both turns only once the reply exists, so a failed call leaves no half-conversation
+    const now = Date.now();
+    const [, reply] = await prisma.$transaction([
+      prisma.ghostMessage.create({
+        data: { userId: req.userId!, timelineId, role: 'user', content: message, createdAt: new Date(now) },
+      }),
+      prisma.ghostMessage.create({
+        data: { userId: req.userId!, timelineId, role: 'assistant', content, createdAt: new Date(now + 1) },
+        select: { id: true, role: true, content: true, createdAt: true },
+      }),
+    ]);
 
     res.json({
       message: content,
-      timestamp: new Date().toISOString(),
+      reply,
+      timestamp: reply.createdAt.toISOString(),
     });
   } catch (error: any) {
     if (error instanceof z.ZodError) {

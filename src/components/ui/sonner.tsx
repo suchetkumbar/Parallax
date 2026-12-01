@@ -1,27 +1,23 @@
-import { useTheme } from "next-themes";
-import { Toaster as Sonner, toast } from "sonner";
+import { Toaster as Sonner } from "sonner";
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
-const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme();
+// Parallax is light-only, so toasts don't follow the OS theme
+const Toaster = ({ ...props }: ToasterProps) => (
+  <Sonner
+    theme="light"
+    className="toaster group"
+    toastOptions={{
+      classNames: {
+        toast:
+          "group toast group-[.toaster]:rounded-[3px] group-[.toaster]:border-[1.5px] group-[.toaster]:border-ink group-[.toaster]:bg-print group-[.toaster]:text-ink group-[.toaster]:shadow-none group-[.toaster]:font-sans",
+        description: "group-[.toast]:text-graphite group-[.toast]:font-serif",
+        actionButton: "group-[.toast]:bg-ink group-[.toast]:text-print",
+        cancelButton: "group-[.toast]:bg-muted group-[.toast]:text-graphite",
+      },
+    }}
+    {...props}
+  />
+);
 
-  return (
-    <Sonner
-      theme={theme as ToasterProps["theme"]}
-      className="toaster group"
-      toastOptions={{
-        classNames: {
-          toast:
-            "group toast group-[.toaster]:bg-background group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-lg",
-          description: "group-[.toast]:text-muted-foreground",
-          actionButton: "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground",
-          cancelButton: "group-[.toast]:bg-muted group-[.toast]:text-muted-foreground",
-        },
-      }}
-      {...props}
-    />
-  );
-};
-
-export { Toaster, toast };
+export { Toaster };
