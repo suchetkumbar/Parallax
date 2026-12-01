@@ -2,7 +2,7 @@ import express from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { authenticate, AuthRequest } from '../middleware/auth.js';
-import { openai } from '../lib/openai.js';
+import { openai, CHAT_MODEL } from '../lib/openai.js';
 
 const router = express.Router();
 
@@ -88,7 +88,7 @@ router.post('/chat', authenticate, async (req: AuthRequest, res) => {
 
     // Persona goes in the system message; user text stays in user/assistant turns
     const response = await openai.chat.completions.create({
-      model: 'gpt-4o',
+      model: CHAT_MODEL,
       max_tokens: 1000,
       messages: [
         { role: 'system', content: buildAlternateSelfPrompt(timeline) },
@@ -107,7 +107,8 @@ router.post('/chat', authenticate, async (req: AuthRequest, res) => {
     if (error instanceof z.ZodError) {
       return res.status(400).json({ error: 'Invalid input', details: error.errors });
     }
-    res.status(500).json({ error: 'Failed to generate response' });
+    console.error('Ghost chat error:', error instanceof Error ? error.message : error);
+    res.status(502).json({ error: "They didn't answer. Try again in a moment." });
   }
 });
 

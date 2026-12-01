@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { authenticate, AuthRequest } from '../middleware/auth.js';
-import { simulateTimeline } from '../services/ai.js';
+import { AiError, simulateMerge, simulateTimeline } from '../services/ai.js';
 import { detectParadoxes } from '../services/paradox.js';
 import { io } from '../index.js';
 
@@ -158,6 +158,7 @@ router.post('/split', authenticate, async (req: AuthRequest, res) => {
             interests: [],
             friends: [],
           },
+          startDate: post.createdAt,
         })
       )
     );
@@ -210,6 +211,9 @@ router.post('/split', authenticate, async (req: AuthRequest, res) => {
     res.json({ timelines: newTimelines });
   } catch (error: any) {
     console.error('Split timeline error:', error);
+    if (error instanceof AiError) {
+      return res.status(502).json({ error: error.message });
+    }
     if (error instanceof z.ZodError) {
       return res.status(400).json({ error: 'Invalid input', details: error.errors });
     }
@@ -241,11 +245,13 @@ router.post('/merge-preview', authenticate, async (req: AuthRequest, res) => {
       return res.status(404).json({ error: 'Some timelines not found' });
     }
 
-    // Generate merge preview using AI
-    const preview = await generateMergePreview(timelines);
+    const preview = await simulateMerge(timelines);
 
     res.json(preview);
   } catch (error: any) {
+    if (error instanceof AiError) {
+      return res.status(502).json({ error: error.message });
+    }
     if (error instanceof z.ZodError) {
       return res.status(400).json({ error: 'Invalid input', details: error.errors });
     }
@@ -279,8 +285,8 @@ router.post('/merge-commit', authenticate, async (req: AuthRequest, res) => {
       return res.status(404).json({ error: 'Some timelines not found' });
     }
 
-    // Generate merged timeline content
-    const mergedContent = await generateMergePreview(timelines);
+    // The AI writes the merged reality before anything is changed
+    const mergedContent = await simulateMerge(timelines);
 
     const mergedTimeline = await prisma.$transaction(async (tx) => {
       const merged = await tx.timeline.create({
@@ -291,8 +297,8 @@ router.post('/merge-commit', authenticate, async (req: AuthRequest, res) => {
           probabilityScore: timelines.reduce((sum, t) => sum + t.probabilityScore, 0) / timelines.length,
           metadata: toJson({
             mergedFrom: timelineIds,
-            events: mergedContent.events,
-            friendReactions: mergedContent.friendReactions,
+            summary: mergedContent.summary,
+            posts: mergedContent.posts,
           }),
         },
       });
@@ -311,23 +317,23 @@ router.post('/merge-commit', authenticate, async (req: AuthRequest, res) => {
         })),
       });
 
-      // Copy the selected posts, keeping their original dates
-      if (mergedContent.posts.length > 0) {
-        await tx.post.createMany({
-          data: mergedContent.posts.map((p) => ({
-            timelineId: merged.id,
-            userId: req.userId!,
-            content: p.content,
-            createdAt: p.createdAt,
-          })),
-        });
-      }
+      await tx.post.createMany({
+        data: mergedContent.posts.map((p) => ({
+          timelineId: merged.id,
+          userId: req.userId!,
+          content: p.content,
+          createdAt: toPostDate(p.date),
+        })),
+      });
 
       return merged;
     });
 
     res.json({ timeline: mergedTimeline });
   } catch (error: any) {
+    if (error instanceof AiError) {
+      return res.status(502).json({ error: error.message });
+    }
     if (error instanceof z.ZodError) {
       return res.status(400).json({ error: 'Invalid input', details: error.errors });
     }
@@ -447,6 +453,9 @@ router.post('/onboarding-split', authenticate, async (req: AuthRequest, res) => 
     if (error instanceof z.ZodError) {
       return res.status(400).json({ error: 'Invalid input', details: error.errors });
     }
+    if (error instanceof AiError) {
+      return res.status(502).json({ error: error.message });
+    }
     console.error('Onboarding split error:', error);
     res.status(500).json({ error: 'Failed to create onboarding split' });
   }
@@ -475,20 +484,6 @@ function toPostDate(value: unknown): Date {
 
 function toJson(value: unknown): Prisma.InputJsonValue {
   return value as Prisma.InputJsonValue;
-}
-
-async function generateMergePreview(timelines: Array<{ posts: Array<{ content: string; createdAt: Date }> }>) {
-  // This would call AI to generate merged content
-  // For now, return a simple merge
-  return {
-    posts: timelines
-      .flatMap(t => t.posts)
-      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-      .slice(0, 10)
-      .map(p => ({ content: p.content, createdAt: p.createdAt })),
-    events: [] as unknown[],
-    friendReactions: [] as unknown[],
-  };
 }
 
 export default router;

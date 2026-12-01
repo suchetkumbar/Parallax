@@ -15,6 +15,9 @@ Copy `.env` from the root directory or create one with:
 DATABASE_URL="postgresql://user:password@localhost:5432/parallax?schema=public"
 JWT_SECRET="your-secret-key"
 OPENAI_API_KEY="your-openai-key"
+# Optional: override the models (both default to gpt-4o)
+# OPENAI_SIMULATION_MODEL="gpt-4o"
+# OPENAI_CHAT_MODEL="gpt-4o"
 PORT=3001
 ```
 
@@ -62,8 +65,10 @@ npm run dev
 - `POST /api/posts/:id/comment` - Comment on post
 
 ### AI Features
-- `POST /api/ai/simulate-timeline` - Simulate timeline outcome
-- `POST /api/ai/predict-future` - Predict future events
+- `POST /api/ai/simulate-timeline` - Simulate timeline outcome (preview, nothing saved)
+- `POST /api/ai/predict-future` - Preview the next 30 days of a timeline (`{ timelineId }`, nothing saved)
+
+AI routes are limited to 30 requests per hour. When the model fails twice to return valid output, the route responds `502` with a message the UI can show, and nothing is written.
 
 ### Ghost Mode
 - `POST /api/ghost/initialize` - Initialize ghost mode
